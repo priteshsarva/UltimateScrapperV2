@@ -142,12 +142,14 @@
 [2026-12-08 12:00:09] Server is ready.
 [2026-12-08 12:00:12] Scraper completed. HTTP Status: 200
 [2026-12-08 12:00:12] Server will remain running until 12/08/2026 17:00:02.
-[2026-12-09 12:00:02] Starting daily scraper for 2026-12-09.
-[2026-12-09 12:00:03] Server not running. Starting Node.js.
-[2026-12-09 12:00:03] Node.js started. PID: 3616
-[2026-12-09 12:47:48] Starting daily scraper for 2026-12-09.
-[2026-12-09 12:47:49] Server not running. Starting Node.js.
-[2026-12-09 12:47:49] Node.js started. PID: 24540
-[2026-12-09 12:47:53] Server is ready.
-[2026-12-09 12:47:55] Scraper completed. HTTP Status: 200
-[2026-12-09 12:47:55] Server will remain running until 12/09/2026 17:47:48.
+[2026-12-09 12:51:10] ERROR: You cannot call a method on a null-valued expression.
+[2026-12-09 12:51:47] ERROR: You cannot call a method on a null-valued expression.
+[2026-12-09 12:52:04] ERROR: You cannot call a method on a null-valued expression.
+[2026-12-09 12:54:13] ERROR: You cannot call a method on a null-valued expression.
+[2026-12-09 12:54:40] ERROR: You cannot call a method on a null-valued expression.
+[2026-12-09 12:55:11] Starting daily scraper for 2026-12-09.
+[2026-12-09 12:55:12] Server not running. Starting Node.js.
+[2026-12-09 12:55:12] Node.js started. PID: 28720
+[2026-12-09 12:55:15] Server is ready.
+[2026-12-09 12:55:17] Scraper completed. HTTP Status: 200
+[2026-12-09 12:55:17] Server will remain running until 12/09/2026 17:55:11.
