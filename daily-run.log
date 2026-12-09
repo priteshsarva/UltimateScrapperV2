@@ -142,3 +142,6 @@
 [2026-12-08 12:00:09] Server is ready.
 [2026-12-08 12:00:12] Scraper completed. HTTP Status: 200
 [2026-12-08 12:00:12] Server will remain running until 12/08/2026 17:00:02.
+[2026-12-09 12:00:02] Starting daily scraper for 2026-12-09.
+[2026-12-09 12:00:03] Server not running. Starting Node.js.
+[2026-12-09 12:00:03] Node.js started. PID: 3616
