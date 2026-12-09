@@ -1,9 +1,3 @@
 🧊 TMPDIR -> C:\Users\eakir\Documents\node\UltimateScrapperV2\.tmp (Chrome profiles off the tmpfs /tmp)
-[billing] daily scheduler armed for 08:00; hosted expiry at 08/14/20; catalogue scan at 07:30; wholesale maintenance at 08:15; Selloship tracking hourly
 Server is running on port 3002
-[scan] startup {
-  categories: 647,
-  brands: { scanned: 13620, new: 0, unmapped: 0, firstRun: false }
-}
-[selloship] track { checked: 0, updated: 0, pending: 0 }
-working
+[billing] daily scheduler armed for 08:00; hosted expiry at 08/14/20; catalogue scan at 07:30; wholesale maintenance at 08:15; Selloship tracking hourly
