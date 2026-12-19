@@ -76,16 +76,30 @@ export function parseBase(baseUrl) {
   }
 }
 
-export function productUrlOf(li) {
-  const sub = String((li && li.subdomain_v2) || '').replace(/\/+$/, '');
+const subOf = (li) => String((li && li.subdomain_v2) || '').replace(/\/+$/, '');
+
+// STABLE id-url: <sub>/products/<SKU>. Derivable from a LIST item alone (no detail
+// call), so it's the dedup + incremental key AND the sync-feed match target
+// (contains the subdomain = the source's search_key). Never changes for a product.
+export function fetchedFromOf(li) {
+  const sub = subOf(li);
   return sub ? `${sub}/products/${li.id}` : `https://jdsearch.jdwebshop.com/products/${li.id}`;
+}
+// REAL storefront link the shopper lands on: <sub>/products/<slug>. The slug only
+// exists on the DETAIL record, so pass `d`; falls back to the SKU when absent.
+export function productUrlOf(li, d) {
+  const sub = subOf(li);
+  const handle = (d && d.slug) || (li && li.id);
+  return sub ? `${sub}/products/${handle}` : `https://jdsearch.jdwebshop.com/products/${handle}`;
 }
 
 export function toProduct(li, d, catMap) {
   li = li || {}; d = d || {};
-  const imgs = Array.isArray(d.images) && d.images.length
+  const cover = img(li.cover_image || d.cover_image);          // THE cover image
+  let imgs = Array.isArray(d.images) && d.images.length
     ? d.images.map((x) => img(x.image)).filter(Boolean)
-    : [img(li.cover_image)].filter(Boolean);
+    : (cover ? [cover] : []);
+  if (cover && imgs[0] !== cover) imgs = [cover, ...imgs.filter((u) => u !== cover)]; // cover first
   const sizes = Array.isArray(d.variations) ? d.variations.map((v) => String(v.variation)).filter(Boolean) : [];
   const inStock = li.in_stock === true || d.in_stock === 1 || (Array.isArray(d.variations) && d.variations.some((v) => v.stock));
   const brand = (li.name || d.name || '').trim().split(/\s+/).slice(0, 2).join(' ');
@@ -94,24 +108,25 @@ export function toProduct(li, d, catMap) {
     productOriginalPrice: li.final_price ?? d.final_price ?? li.price ?? d.price ?? null,
     productPriceWithoutDiscount: null,                 // JD old_price is a fake MRP — dropped
     productBrand: d.brand_name || brand,
-    featuredimg: img(li.cover_image || d.cover_image) || imgs[0] || null,
+    featuredimg: cover || imgs[0] || null,
     sizeName: sizes,
-    productUrl: productUrlOf(li),
+    productUrl: productUrlOf(li, d),                   // slug link (real storefront URL)
     imageUrl: imgs,
     videoUrl: d.video || null,
     productShortDescription: d.description || '',
     catName: (catMap && catMap[d.sub_category_id]) || 'Uncategorized',
-    productFetchedFrom: productUrlOf(li),
+    productFetchedFrom: fetchedFromOf(li),             // stable SKU-url (match key)
     availability: !!inStock,
   };
 }
 
-// read existing {productUrl -> productOriginalPrice} so we can skip unchanged items
-function existingPrices(DB) {
+// read existing {fetchedFrom(SKU-url) -> {url, price}} so we can skip unchanged items.
+// Keyed on the stable SKU-url (list-derivable) — the slug link isn't, so we can't key on it.
+function existingByFetchedFrom(DB) {
   return new Promise((resolve) => {
-    DB.all(`SELECT productUrl, productOriginalPrice FROM PRODUCTS`, (err, rows) => {
+    DB.all(`SELECT productUrl, productFetchedFrom, productOriginalPrice FROM PRODUCTS`, (err, rows) => {
       const m = new Map();
-      if (!err && rows) for (const r of rows) m.set(r.productUrl, r.productOriginalPrice);
+      if (!err && rows) for (const r of rows) m.set(r.productFetchedFrom, { url: r.productUrl, price: r.productOriginalPrice });
       resolve(m);
     });
   });
@@ -148,18 +163,18 @@ export async function fetchDataD(baseUrl, DB) {
   console.log(`[methodD] ${items.size} products listed; hydrating (incremental)…`);
 
   // 2) hydrate NEW/CHANGED only; touch the rest. Gentle, 429-aware.
-  const prev = await existingPrices(DB);
+  const prev = await existingByFetchedFrom(DB);
   const ids = [...items.keys()];
   let done = 0, written = 0, skipped = 0;
   async function worker() {
     while (ids.length) {
       const li = items.get(ids.shift());
-      const url = productUrlOf(li);
+      const ff = fetchedFromOf(li);                     // stable key, no detail call needed
       const newPrice = li.final_price ?? li.price ?? null;
-      const old = prev.get(url);
+      const old = prev.get(ff);
       try {
-        if (old !== undefined && newPrice != null && Number(old) === Number(newPrice)) {
-          await touch(DB, url, li.in_stock === true);   // unchanged -> no detail call
+        if (old && newPrice != null && Number(old.price) === Number(newPrice)) {
+          await touch(DB, old.url, li.in_stock === true); // unchanged -> touch by stored link
           skipped++;
         } else {
           const d = await getJson(`${apiBase}/products/${li.id}`);

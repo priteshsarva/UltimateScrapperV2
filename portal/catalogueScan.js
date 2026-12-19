@@ -4,6 +4,7 @@
 //     appears that isn't in the global brand map yet, record it and notify the
 //     super-admin so they can map it.
 // Runs on server start and on a daily schedule.
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
@@ -25,10 +26,12 @@ const readAll = (dbName, sql) => new Promise((resolve) => {
 // Extract distinct brands across the product DBs; add newly-seen ones to
 // known_brands; notify the admin about new brands that still need a mapping.
 export async function refreshKnownBrands() {
-  // scan every category that has a source (jdsearch, sunglasses, …), not just the
-  // original watches/shoes — so new methods' brands reach the brand map + filters.
-  const srcCats = [...new Set((await query(`select distinct category from sources`)).rows.map((r) => r.category).filter(Boolean))];
-  const scanList = srcCats.length ? srcCats : CATEGORIES;
+  // scan every category .db in the folder plus any source category — so every
+  // scraped catalogue's brands reach the brand map + filters, not just watches/shoes.
+  const dbCats = (() => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); } catch { return []; } })();
+  const srcCats = (await query(`select distinct category from sources`)).rows.map((r) => r.category).filter(Boolean);
+  const scanList = [...new Set([...dbCats, ...srcCats])];
+  if (!scanList.length) scanList.push(...CATEGORIES);
   const scanned = new Map(); // lower -> original spelling
   for (const cat of scanList) {
     // same sanity filter the mapping UI uses: real brands appear on ≥2 products

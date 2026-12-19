@@ -12,14 +12,15 @@ async function catMap(apiBase) {
   return _cat.map;
 }
 
-// productUrl looks like https://<sub>.jdwebconnect.com/products/SKU1790…
+// productUrl looks like https://<sub>.jdwebconnect.com/products/<slug-or-SKU>.
+// The detail API accepts BOTH the slug and the SKU, so either handle resolves it.
 export async function scrapeSingleProductMethodD(productUrl, dbName) {
-  const m = String(productUrl || '').match(/\/products\/([A-Za-z0-9]+)/);
+  const m = String(productUrl || '').match(/\/products\/([^/?#]+)/);
   if (!m) return null;
-  const id = m[1];
-  const sub = String(productUrl).replace(/\/products\/[^/]+.*$/, ''); // keep the wholesaler subdomain
+  const handle = m[1];
+  const sub = String(productUrl).replace(/\/products\/[^/?#]+.*$/, ''); // keep the wholesaler subdomain
 
-  const d = await getJson(`${API}/products/${id}`);
+  const d = await getJson(`${API}/products/${encodeURIComponent(handle)}`);
   if (!d || !d.id) return null;
 
   // synthesize the "list item" half from the detail + the URL we already hold

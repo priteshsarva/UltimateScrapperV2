@@ -12,12 +12,18 @@
 // jdwebnship.com (our existing METHOD_B sources). Adding a wholesaler SUPERSEDES
 // its old jdwebnship source: re-point any stores onto the new source, delete the
 // old source's products (no duplicates), then remove the old source.
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { Router } from "express";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { query } from "./db.js";
 import { listSources, upsertSource } from "./sources.js";
 import { enqueueScrape } from "./scrapeQueue.js";
 import { dbManager } from "../models/dbManager.js";
+
+const DB_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../databases");
+const dbCategories = () => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); } catch { return []; } };
 
 const API = "https://productsearchapi.jdwebnship.in/api";
 const router = Router();
@@ -103,6 +109,21 @@ router.get("/wholesalers", async (_req, res) => {
       })),
     });
   } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+// POST /portal/admin/jd/rebuild -> wipe every JD (jdwebconnect) product across all
+// category DBs, then re-crawl every METHOD_D source. Needed after the product-URL
+// format changed (old rows keyed on the SKU-url would duplicate against new slug-urls).
+router.post("/rebuild", async (_req, res) => {
+  try {
+    let deleted = 0;
+    for (const cat of dbCategories()) {
+      try { const DB = await dbManager.getDb(cat); deleted += await run(DB, `DELETE FROM PRODUCTS WHERE productFetchedFrom LIKE ?`, [`%jdwebconnect%`]); } catch {}
+    }
+    const srcs = (await listSources()).filter((s) => s.method === "METHOD_D");
+    for (const s of srcs) enqueueScrape(s);
+    res.json({ ok: true, deleted, recrawling: srcs.length });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // POST /portal/admin/jd/wholesalers/add { wholesaler_id, store_name? }

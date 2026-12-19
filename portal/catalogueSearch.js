@@ -1,6 +1,7 @@
 // Shared catalogue search over the raw scraped SQLite category files.
 // Used by the authed vendor tool (/portal/catalogue) AND the public search
 // landing (/search/catalogue) — one query path, two front doors.
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
@@ -9,6 +10,12 @@ import { query } from "./db.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
 export const CATEGORIES = ["watches", "shoes"];
+
+// Every category .db sitting in the folder (strips .db; -wal/-shm don't end in .db).
+const dbCategories = () => {
+  try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); }
+  catch { return []; }
+};
 
 function runReadonly(dbName, sql, params) {
   return new Promise((resolve, reject) => {
@@ -52,9 +59,10 @@ export async function searchCatalogue(qs = {}) {
   };
 
   const srcRow = source ? sources.find((s) => s.id === source) : null;
-  // Search EVERY category that has a source — so new methods' DBs (jdsearch,
-  // sunglasses, …) are included, not just the original watches/shoes pair.
-  const allCats = [...new Set(sources.map((s) => s.category).filter(Boolean))];
+  // Search EVERY category .db in the folder, plus any source category (covers a
+  // source whose db hasn't been created yet). So all scraped catalogues show up,
+  // not just the original watches/shoes pair.
+  const allCats = [...new Set([...dbCategories(), ...sources.map((s) => s.category).filter(Boolean)])];
   const avail = allCats.length ? allCats : CATEGORIES;
   let cats = (cat && avail.includes(cat)) ? [cat] : avail;
   if (srcRow) cats = [srcRow.category];
