@@ -4,6 +4,7 @@ import { dbManager } from '../models/dbManager.js';
 import { fetchDataa } from "./strategies/methodA.js";
 import { fetchDataaB } from "./strategies/methodB.js";
 import { fetchDataC } from "./strategies/methodC.js";
+import { fetchDataD } from "./strategies/methodD.js";
 import { getSource } from "../portal/sources.js"; // source config now comes from Supabase
 
 puppeteer.use(StealthPlugin());
@@ -36,6 +37,9 @@ export async function executeScraper(source) {
         } else if (config.method === "METHOD_C") {
             console.log(`🚀 METHOD_C → ${config.name || config.id}`);
             await fetchDataC(config.base_url, DB);
+        } else if (config.method === "METHOD_D") {
+            console.log(`🚀 METHOD_D → ${config.name || config.id}`);
+            await fetchDataD(config.base_url, DB);
         } else {
             console.warn(`⚠️ Unknown method '${config.method}' for ${config.id} — skipped.`);
         }
