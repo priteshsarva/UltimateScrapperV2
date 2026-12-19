@@ -41,7 +41,11 @@ export async function searchCatalogue(qs = {}) {
     sources.find((s) => s.category === category && s.search_key && fetchedFrom && String(fetchedFrom).includes(s.search_key));
 
   const srcRow = source ? sources.find((s) => s.id === source) : null;
-  let cats = CATEGORIES.includes(cat) ? [cat] : CATEGORIES;
+  // Search EVERY category that has a source — so new methods' DBs (jdsearch,
+  // sunglasses, …) are included, not just the original watches/shoes pair.
+  const allCats = [...new Set(sources.map((s) => s.category).filter(Boolean))];
+  const avail = allCats.length ? allCats : CATEGORIES;
+  let cats = (cat && avail.includes(cat)) ? [cat] : avail;
   if (srcRow) cats = [srcRow.category];
 
   const AV = `LOWER(CAST(COALESCE(availability,'0') AS TEXT))`;

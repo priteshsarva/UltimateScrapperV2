@@ -25,8 +25,12 @@ const readAll = (dbName, sql) => new Promise((resolve) => {
 // Extract distinct brands across the product DBs; add newly-seen ones to
 // known_brands; notify the admin about new brands that still need a mapping.
 export async function refreshKnownBrands() {
+  // scan every category that has a source (jdsearch, sunglasses, …), not just the
+  // original watches/shoes — so new methods' brands reach the brand map + filters.
+  const srcCats = [...new Set((await query(`select distinct category from sources`)).rows.map((r) => r.category).filter(Boolean))];
+  const scanList = srcCats.length ? srcCats : CATEGORIES;
   const scanned = new Map(); // lower -> original spelling
-  for (const cat of CATEGORIES) {
+  for (const cat of scanList) {
     // same sanity filter the mapping UI uses: real brands appear on ≥2 products
     // and are short — this excludes SKU-junk that pollutes the productBrand field.
     const rows = await readAll(cat, `SELECT productBrand AS b, COUNT(*) n FROM PRODUCTS

@@ -12,6 +12,7 @@
 import { Router } from "express";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { listSources, upsertSource } from "./sources.js";
+import { enqueueScrape } from "./scrapeQueue.js";
 
 const API = "https://productsearchapi.jdwebnship.in/api";
 const router = Router();
@@ -57,7 +58,8 @@ router.post("/wholesalers/add", async (req, res) => {
       id, name, category: "jd", method: "METHOD_D",
       base_url: `${API}?wholesaler_id=${wid}`, search_key: sub, status: "active",
     });
-    res.json({ ok: true, source });
+    enqueueScrape(source); // crawl this wholesaler's products right away (fire-and-forget)
+    res.json({ ok: true, source, scraping: true });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
