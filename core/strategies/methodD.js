@@ -7,20 +7,20 @@
 //   detail   : GET /products/:id       (category id, ALL images, sizes, description)
 //   cats     : GET /products/categories  (sub_category_id -> name)
 //   images   : https://assets.jdwebshop.com/<path>
-//   prod url : <subdomain_v2>/products/<id>   (the "Visit on store" link)
+//   prod url : <subdomain_v2>/products/<id>
 //
-// PER-WHOLESALER vs ALL:
-//   The source's base_url may carry a wholesaler filter, e.g.
-//     https://productsearchapi.jdwebnship.in/api?wholesaler_id=wid_abc123
-//   With wholesaler_id present we crawl ONLY that wholesaler (search_key = its
-//   subdomain, so sync-feed serves just that store). Without it we crawl the
-//   whole network. One wholesaler's products all share one subdomain, so there is
-//   never cross-wholesaler duplication, and updateProduct() (keyed on productUrl)
-//   dedupes re-crawls of the same product.
+// PER-WHOLESALER vs ALL: source base_url may carry ?wholesaler_id=wid_.. — then we
+// crawl only that wholesaler (search_key = its subdomain). No wid = whole network.
 //
-// Gotchas: the list endpoint CLAMPS an out-of-range page to the last page, so we
-// stop when a page adds no new ids. `old_price` is a fake inflated MRP (dropped).
-// `name` is real; `alternate_name` is a leetspeak decoy (ignored).
+// RATE LIMITS: the API 429s under load, so the detail crawl is deliberately gentle
+// (low concurrency + spacing + 429 backoff that honours Retry-After). It is also
+// INCREMENTAL: on a re-crawl, a product whose list price is unchanged is NOT
+// re-hydrated — we just bump its timestamp/stock — so steady-state crawls make a
+// handful of detail calls instead of thousands, which is what was causing the 429s.
+//
+// Gotchas: the list endpoint CLAMPS out-of-range pages (stop on no-new-ids).
+// `old_price` is a fake inflated MRP (dropped). `name` is real; `alternate_name`
+// is a leetspeak decoy (ignored).
 import { updateProduct } from './methodA.js';
 import { updateProductCategory } from '../../services/updateProductCategoryAndBrand.js';
 import "dotenv/config";
@@ -31,21 +31,31 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const img = (p) => (p ? ASSETS + String(p).replace(/^\/+/, '') : null);
 
-// GET JSON with small retry/backoff; unwraps the { success, data } envelope.
-export async function getJson(url, tries = 3) {
+const CONCURRENCY = Math.max(1, parseInt(process.env.METHOD_D_CONCURRENCY, 10) || 1);
+const REQ_DELAY = Math.max(0, parseInt(process.env.METHOD_D_DELAY_MS, 10) || 500);
+
+// GET JSON. Honours 429 (Retry-After, else exponential), retries transient errors,
+// unwraps the { success, data } envelope.
+export async function getJson(url, tries = 8) {
   let last;
   for (let i = 1; i <= tries; i++) {
     try {
       const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA } });
+      if (r.status === 429) {
+        const ra = parseInt(r.headers.get('retry-after'), 10);
+        // honour Retry-After; otherwise exponential with a 2s floor, capped at 60s
+        await delay(Number.isFinite(ra) ? ra * 1000 : Math.min(60000, Math.max(2000, 1000 * 2 ** i)));
+        last = new Error('HTTP 429');
+        continue;
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       return j && Object.prototype.hasOwnProperty.call(j, 'data') ? j.data : j;
-    } catch (e) { last = e; await delay(500 * i); }
+    } catch (e) { last = e; await delay(Math.min(8000, 500 * 2 ** i)); }
   }
   throw last;
 }
 
-// sub_category_id -> name
 export async function getCatMap(apiBase) {
   const m = {};
   try {
@@ -55,7 +65,6 @@ export async function getCatMap(apiBase) {
   return m;
 }
 
-// Split a source base_url into { apiBase, wholesalerId }.
 export function parseBase(baseUrl) {
   try {
     const u = new URL(String(baseUrl || API));
@@ -67,12 +76,13 @@ export function parseBase(baseUrl) {
   }
 }
 
-// Merge a list item (subdomain_v2 + store_name) with its detail (category + all
-// images + sizes + description) into the SPP product row shape.
+export function productUrlOf(li) {
+  const sub = String((li && li.subdomain_v2) || '').replace(/\/+$/, '');
+  return sub ? `${sub}/products/${li.id}` : `https://jdsearch.jdwebshop.com/products/${li.id}`;
+}
+
 export function toProduct(li, d, catMap) {
   li = li || {}; d = d || {};
-  const sub = String(li.subdomain_v2 || '').replace(/\/+$/, '');
-  const url = sub ? `${sub}/products/${li.id}` : `https://jdsearch.jdwebshop.com/products/${li.id}`;
   const imgs = Array.isArray(d.images) && d.images.length
     ? d.images.map((x) => img(x.image)).filter(Boolean)
     : [img(li.cover_image)].filter(Boolean);
@@ -81,30 +91,48 @@ export function toProduct(li, d, catMap) {
   const brand = (li.name || d.name || '').trim().split(/\s+/).slice(0, 2).join(' ');
   return {
     productName: li.name || d.name,
-    productOriginalPrice: li.final_price ?? d.final_price ?? li.price ?? d.price ?? null, // supplier cost
+    productOriginalPrice: li.final_price ?? d.final_price ?? li.price ?? d.price ?? null,
     productPriceWithoutDiscount: null,                 // JD old_price is a fake MRP — dropped
     productBrand: d.brand_name || brand,
     featuredimg: img(li.cover_image || d.cover_image) || imgs[0] || null,
     sizeName: sizes,
-    productUrl: url,
+    productUrl: productUrlOf(li),
     imageUrl: imgs,
     videoUrl: d.video || null,
     productShortDescription: d.description || '',
-    catName: catMap[d.sub_category_id] || 'Uncategorized',
-    productFetchedFrom: url,                            // contains the wholesaler subdomain -> source search_key matches
+    catName: (catMap && catMap[d.sub_category_id]) || 'Uncategorized',
+    productFetchedFrom: productUrlOf(li),
     availability: !!inStock,
   };
+}
+
+// read existing {productUrl -> productOriginalPrice} so we can skip unchanged items
+function existingPrices(DB) {
+  return new Promise((resolve) => {
+    DB.all(`SELECT productUrl, productOriginalPrice FROM PRODUCTS`, (err, rows) => {
+      const m = new Map();
+      if (!err && rows) for (const r of rows) m.set(r.productUrl, r.productOriginalPrice);
+      resolve(m);
+    });
+  });
+}
+// cheap "still here" touch for an unchanged product — no detail call
+function touch(DB, url, inStock) {
+  return new Promise((resolve) => {
+    DB.run(`UPDATE PRODUCTS SET productLastUpdated=?, availability=? WHERE productUrl=?`,
+      [Date.now(), inStock ? 1 : 0, url], () => resolve());
+  });
 }
 
 export async function fetchDataD(baseUrl, DB) {
   const { apiBase, wholesalerId } = parseBase(baseUrl);
   const widQS = wholesalerId ? `wholesaler_id=${encodeURIComponent(wholesalerId)}&` : '';
-  console.log(`🚀 [methodD] crawl ${apiBase} ${wholesalerId ? `(wholesaler ${wholesalerId})` : '(ALL wholesalers)'}`);
+  console.log(`🚀 [methodD] crawl ${apiBase} ${wholesalerId ? `(wholesaler ${wholesalerId})` : '(ALL wholesalers)'} conc=${CONCURRENCY} delay=${REQ_DELAY}ms`);
 
   const catMap = await getCatMap(apiBase);
   console.log(`[methodD] ${Object.keys(catMap).length} categories`);
 
-  // list crawl — stop when a page adds no new ids (API clamps out-of-range pages)
+  // 1) list crawl — stop when a page adds no new ids (API clamps out-of-range pages)
   const items = new Map();
   for (let page = 1; page <= 3000; page++) {
     let list;
@@ -115,32 +143,39 @@ export async function fetchDataD(baseUrl, DB) {
     for (const it of list) if (it && it.id && !items.has(it.id)) { items.set(it.id, it); added++; }
     if (page % 25 === 0 || added === 0) console.log(`[methodD] page ${page}: +${added} (total ${items.size})`);
     if (added === 0) break;
-    await delay(120);
+    await delay(150);
   }
-  console.log(`[methodD] ${items.size} products listed; hydrating detail…`);
+  console.log(`[methodD] ${items.size} products listed; hydrating (incremental)…`);
 
-  // detail-hydrate + write, small concurrency
+  // 2) hydrate NEW/CHANGED only; touch the rest. Gentle, 429-aware.
+  const prev = await existingPrices(DB);
   const ids = [...items.keys()];
-  const POOL = Math.max(1, parseInt(process.env.METHOD_D_CONCURRENCY, 10) || 5);
-  let done = 0, ok = 0;
+  let done = 0, written = 0, skipped = 0;
   async function worker() {
     while (ids.length) {
-      const id = ids.shift();
-      const li = items.get(id);
+      const li = items.get(ids.shift());
+      const url = productUrlOf(li);
+      const newPrice = li.final_price ?? li.price ?? null;
+      const old = prev.get(url);
       try {
-        const d = await getJson(`${apiBase}/products/${id}`);
-        const prod = toProduct(li, d, catMap);
-        if (prod.productName) {
-          try { updateProductCategory(prod); } catch (e) { /* best effort */ }
-          await updateProduct(prod, DB);
-          ok++;
+        if (old !== undefined && newPrice != null && Number(old) === Number(newPrice)) {
+          await touch(DB, url, li.in_stock === true);   // unchanged -> no detail call
+          skipped++;
+        } else {
+          const d = await getJson(`${apiBase}/products/${li.id}`);
+          const prod = toProduct(li, d, catMap);
+          if (prod.productName) {
+            try { updateProductCategory(prod); } catch (e) { /* best effort */ }
+            await updateProduct(prod, DB);
+            written++;
+          }
+          await delay(REQ_DELAY);                        // only space out real API calls
         }
-      } catch (e) { console.error(`[methodD] ${id}:`, e.message); }
-      if (++done % 200 === 0) console.log(`[methodD] ${done}/${items.size} (${ok} written)`);
-      await delay(60);
+      } catch (e) { console.error(`[methodD] ${li.id}:`, e.message); }
+      if (++done % 200 === 0) console.log(`[methodD] ${done}/${items.size} (new/changed ${written}, unchanged ${skipped})`);
     }
   }
-  await Promise.all(Array.from({ length: POOL }, worker));
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
-  console.log(`🏁 [methodD] done — ${ok}/${items.size} products written`);
+  console.log(`🏁 [methodD] done — ${written} hydrated, ${skipped} unchanged, of ${items.size}`);
 }
