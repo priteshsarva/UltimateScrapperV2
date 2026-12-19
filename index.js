@@ -56,6 +56,7 @@ import pluginPayRoutes from "./portal/pluginPayRoutes.js";
 import { adminSettingsRoutes, publicSettingsRoutes } from "./portal/settingsRoutes.js";
 import adminUsersRoutes from "./portal/adminUsersRoute.js";
 import dbMaintenanceRoutes from "./portal/dbMaintenanceRoutes.js";
+import jdWholesalerRoutes from "./portal/jdWholesalerRoutes.js";
 import archiveRoutes from "./portal/archiveRoutes.js";
 import { sppSyncLogger } from './spp-sync-logger.js';
 import storeRoutes, { gatewayRouter as storeGatewayRouter } from "./portal/storeRoutes.js";
@@ -221,6 +222,7 @@ app.use("/portal/admin", adminUsersRoutes);              // GET /portal/admin/us
 app.use("/portal/admin", adminLogsRoutes);               // GET /portal/admin/logs
 app.use("/portal/admin", brandMapRoutes);                // brand-map + /brands (global brand mapping)
 app.use("/portal/admin/db", dbMaintenanceRoutes);        // health / repair (admin)
+app.use("/portal/admin/jd", jdWholesalerRoutes);         // list/add JD wholesalers as METHOD_D sources
 app.use("/portal", archiveRoutes);                       // archive-stale (NO auth, ?confirm=yes)
 app.use("/portal", publicSettingsRoutes);                // GET /portal/payment-info (non-secret)
 app.use("/store", storeGatewayRouter);                   // public: /store/pay0/callback (before /:slug)
