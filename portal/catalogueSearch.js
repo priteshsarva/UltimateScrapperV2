@@ -37,8 +37,19 @@ export async function searchCatalogue(qs = {}) {
   const offset = (page - 1) * limit;
 
   const sources = (await query(`select id, name, search_key, category from sources`)).rows;
-  const sourceFor = (fetchedFrom, category) =>
-    sources.find((s) => s.category === category && s.search_key && fetchedFrom && String(fetchedFrom).includes(s.search_key));
+  // Match the MOST SPECIFIC source (longest search_key) so a per-wholesaler source
+  // (e.g. badshahwatches.jdwebconnect.com) wins over a broad one and the card shows
+  // the real store name, not an aggregate.
+  const sourceFor = (fetchedFrom, category) => {
+    const ff = String(fetchedFrom || "");
+    let best = null;
+    for (const s of sources) {
+      if (s.category === category && s.search_key && ff.includes(s.search_key)) {
+        if (!best || String(s.search_key).length > String(best.search_key).length) best = s;
+      }
+    }
+    return best;
+  };
 
   const srcRow = source ? sources.find((s) => s.id === source) : null;
   // Search EVERY category that has a source — so new methods' DBs (jdsearch,
