@@ -25,9 +25,13 @@ function getRow(dbName, id) {
   });
 }
 
-router.get("/:cat/:id", async (req, res) => {
-  const cat = String(req.params.cat || "").replace(/[^a-z0-9_-]/gi, "");
-  const id = parseInt(req.params.id, 10);
+// Shareable URL is a single clean segment: /p/<cat>-<id>  (e.g. /p/jd-8946).
+// Product ids repeat across category DBs, so the category is required to resolve
+// the right product — it's folded into one segment. The two-segment /p/:cat/:id
+// form is kept for backward compatibility with any already-shared links.
+async function serveProduct(cat, id, req, res) {
+  cat = String(cat || "").replace(/[^a-z0-9_-]/gi, "");
+  id = parseInt(id, 10);
   const row = (cat && id) ? await getRow(cat, id) : null;
   if (!row) return res.status(404).set("content-type", "text/html; charset=utf-8").send(page404());
 
@@ -42,7 +46,7 @@ router.get("/:cat/:id", async (req, res) => {
   // domain, not the backend host.
   const base = (process.env.PUBLIC_PAGE_BASE
     || (req.get("x-forwarded-host") ? `${req.protocol}://${req.get("x-forwarded-host")}` : `${req.protocol}://${req.get("host")}`)).replace(/\/+$/, "");
-  const url = `${base}/p/${cat}/${id}`;
+  const url = `${base}/p/${cat}-${id}`;
 
   res.set("content-type", "text/html; charset=utf-8").send(renderPage({
     title, price, priceNum: Number(row.productOriginalPrice) || 0, mrp: Number(row.productPriceWithoutDiscount) || 0,
@@ -50,7 +54,16 @@ router.get("/:cat/:id", async (req, res) => {
     brand: row.productBrand || "", inStock, catName: row.catName || "",
     buyUrl: row.productUrl || "",
   }));
+}
+
+// /p/<cat>-<id>  — the primary single-segment form.
+router.get("/:slug", (req, res) => {
+  const m = String(req.params.slug || "").match(/^(.+)-(\d+)$/);
+  if (!m) return res.status(404).set("content-type", "text/html; charset=utf-8").send(page404());
+  return serveProduct(m[1], m[2], req, res);
 });
+// /p/<cat>/<id> — legacy two-segment form.
+router.get("/:cat/:id", (req, res) => serveProduct(req.params.cat, req.params.id, req, res));
 
 function renderPage(p) {
   const thumbs = p.imgs.length > 1
