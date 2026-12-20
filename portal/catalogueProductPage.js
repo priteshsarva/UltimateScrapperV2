@@ -32,23 +32,31 @@ router.get("/:cat/:id", async (req, res) => {
   if (!row) return res.status(404).set("content-type", "text/html; charset=utf-8").send(page404());
 
   const imgs = (() => { const a = parseArr(row.imageUrl); const c = row.featuredimg; return c && !a.includes(c) ? [c, ...a] : (a.length ? a : (c ? [c] : [])); })();
-  const sizes = parseArr(row.sizeName);
+  const sizes = parseArr(row.sizeName).filter((s) => s && !["null", "undefined", "-", "n/a"].includes(String(s).trim().toLowerCase()));
   const inStock = ["1", "true"].includes(String(row.availability ?? "0").toLowerCase());
   const title = row.productName || "Product";
   const price = inr(row.productOriginalPrice);
   const desc = String(row.productShortDescription || row.productDescription || `${title} — ${price}`).replace(/\s+/g, " ").trim().slice(0, 200);
-  const url = `${req.protocol}://${req.get("host")}/p/${cat}/${id}`;
+  // When the portal Worker proxies /p/* here, the real public host is in
+  // x-forwarded-host (or PUBLIC_PAGE_BASE) — use it so og:url is the portal
+  // domain, not the backend host.
+  const base = (process.env.PUBLIC_PAGE_BASE
+    || (req.get("x-forwarded-host") ? `${req.protocol}://${req.get("x-forwarded-host")}` : `${req.protocol}://${req.get("host")}`)).replace(/\/+$/, "");
+  const url = `${base}/p/${cat}/${id}`;
 
   res.set("content-type", "text/html; charset=utf-8").send(renderPage({
-    title, price, desc, cover: imgs[0] || "", imgs, sizes, url,
+    title, price, priceNum: Number(row.productOriginalPrice) || 0, mrp: Number(row.productPriceWithoutDiscount) || 0,
+    desc, cover: imgs[0] || "", imgs, sizes, url,
     brand: row.productBrand || "", inStock, catName: row.catName || "",
     buyUrl: row.productUrl || "",
   }));
 });
 
 function renderPage(p) {
-  const gallery = p.imgs.map((u, i) =>
-    `<img src="${esc(u)}" alt="${esc(p.title)} ${i + 1}" loading="${i ? "lazy" : "eager"}" class="g"/>`).join("");
+  const thumbs = p.imgs.length > 1
+    ? `<div class="thumbs">${p.imgs.map((u, i) => `<button class="thumb${i === 0 ? " on" : ""}" data-i="${i}" onclick="pick(${i})"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"/></button>`).join("")}</div>`
+    : "";
+  const mrp = Number(p.mrp) > Number(p.priceNum) ? p.mrp : 0;
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -62,40 +70,81 @@ function renderPage(p) {
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="${esc(p.title)} — ${esc(p.price)}"/>
 <meta name="twitter:image" content="${esc(p.cover)}"/>
-<meta property="product:price:amount" content="${esc(String(p.price).replace(/[^0-9.]/g, ""))}"/>
+<meta property="product:price:amount" content="${esc(String(p.priceNum))}"/>
 <meta property="product:price:currency" content="INR"/>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f5f1;color:#1b2230}
-.top{background:#17160F;color:#fff;padding:12px 18px;font-weight:800;font-size:16px}
-.wrap{max-width:760px;margin:0 auto;padding:18px}
-.card{background:#fff;border:1px solid #e6e9f0;border-radius:16px;overflow:hidden}
-.imgs{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;background:#f4f5f8}
-.g{width:100%;max-width:100%;flex:0 0 100%;aspect-ratio:1/1;object-fit:contain;scroll-snap-align:center;background:#fff}
-.body{padding:18px}
-.brand{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#9aa3b2}
-h1{font-size:19px;line-height:1.3;margin:4px 0 10px}
-.price{font-size:24px;font-weight:800}
-.row{margin-top:10px;font-size:13.5px;color:#42505f}
-.badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;margin-top:8px}
-.in{background:#e7f6ec;color:#14663a}.out{background:#fdecec;color:#b23a48}
-.chips span{display:inline-block;background:#f0f2f6;border:1px solid #e6e9f0;border-radius:8px;padding:3px 9px;margin:3px 3px 0 0;font-size:12px}
-.cta{display:block;text-align:center;margin-top:16px;background:#34C08A;color:#17160F;text-decoration:none;font-weight:800;padding:13px;border-radius:12px}
-.muted{color:#9aa3b2;font-size:12px;margin-top:14px;text-align:center}
+*{box-sizing:border-box}
+:root{--ink:#17160F;--accent:#34C08A;--paper:#F6F5F1;--text:#1b2230;--soft:#42505f;--muted:#9aa3b2;--line:#e6e9f0}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--text);-webkit-font-smoothing:antialiased}
+.nav{background:var(--ink)}
+.nav .in{max-width:1120px;margin:0 auto;padding:13px 20px;display:flex;align-items:center;gap:9px}
+.logo{width:30px;height:30px;display:block}
+.brandname{color:#fff;font-weight:700;font-size:15.5px}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
+.crumb{font-size:12.5px;color:var(--muted);margin-bottom:20px}
+.crumb span{color:var(--soft)}
+.grid{display:grid;grid-template-columns:1fr;gap:28px}
+@media(min-width:860px){.grid{grid-template-columns:1fr 1fr;gap:56px}}
+.hero{width:100%;aspect-ratio:1/1;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hero img{width:100%;height:100%;object-fit:contain}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.thumb{width:66px;height:66px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0;cursor:pointer;overflow:hidden}
+.thumb.on{border-color:var(--ink)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--muted);margin-bottom:10px}
+h1{font-weight:700;font-size:27px;line-height:1.25;margin:0 0 18px;color:var(--text)}
+.pricerow{display:flex;align-items:baseline;gap:14px;margin-bottom:18px}
+.price{font-size:28px;font-weight:800;color:var(--text)}
+.mrp{color:var(--muted);text-decoration:line-through;font-size:16px}
+.save{font-size:13px;font-weight:700;color:#14663a;background:#e7f6ec;padding:2px 9px;border-radius:6px}
+.stock{font-size:13.5px;margin-bottom:22px;display:flex;align-items:center;gap:8px}
+.dot{width:7px;height:7px;border-radius:999px}
+.in .dot{background:var(--accent)}.in{color:var(--soft)}
+.out .dot{background:#e11d48}.out{color:#be123c;font-weight:600}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:10px}
+.sizes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
+.sz{min-width:46px;padding:9px 12px;border:1px solid #d8dee8;border-radius:8px;background:#fff;font-size:13.5px;color:var(--soft)}
+.cta{display:block;text-align:center;background:var(--accent);color:var(--ink);text-decoration:none;font-weight:800;padding:14px;font-size:15px;border-radius:11px}
+.assure{margin-top:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0}
+.assure .t{font-size:12.5px;font-weight:600;color:var(--text)}
+.assure .s{font-size:11px;color:var(--muted);margin-top:2px}
+.desc{margin-top:26px;font-size:14px;line-height:1.7;color:var(--soft);white-space:pre-line}
+.foot{text-align:center;color:var(--muted);font-size:11.5px;margin-top:34px}
 </style></head><body>
-<div class="top">Kartify</div>
-<div class="wrap"><div class="card">
-<div class="imgs">${gallery || '<div class="g" style="display:grid;place-items:center;color:#c4ccd8">No image</div>'}</div>
-<div class="body">
-${p.brand ? `<div class="brand">${esc(p.brand)}</div>` : ""}
-<h1>${esc(p.title)}</h1>
-<div class="price">${esc(p.price)}</div>
-<div class="badge ${p.inStock ? "in" : "out"}">${p.inStock ? "In stock" : "Out of stock"}</div>
-${p.catName ? `<div class="row">${esc(p.catName)}</div>` : ""}
-${p.sizes.length ? `<div class="row chips">Sizes: ${p.sizes.slice(0, 24).map((s) => `<span>${esc(s)}</span>`).join("")}</div>` : ""}
-${p.desc ? `<div class="row">${esc(p.desc)}</div>` : ""}
-${p.buyUrl ? `<a class="cta" href="${esc(p.buyUrl)}" target="_blank" rel="noopener">View / Order →</a>` : ""}
-<div class="muted">Shared via Kartify catalogue</div>
-</div></div></div></body></html>`;
+<div class="nav"><div class="in"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="104" fill="#0E1726"/><g fill="none" stroke="#c4f000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"><circle cx="200" cy="200" r="76"/><path d="M250 250 L372 372"/><path d="M300 300 l34 -34"/><path d="M338 338 l34 -34"/></g></svg><div class="brandname">Kartify</div></div></div>
+<div class="wrap">
+<div class="crumb">Catalogue${p.catName ? ` &rsaquo; ${esc(p.catName)}` : ""} &rsaquo; <span>${esc(p.title)}</span></div>
+<div class="grid">
+  <div>
+    <div class="hero">${p.cover ? `<img id="hero" src="${esc(p.cover)}" alt="${esc(p.title)}" referrerpolicy="no-referrer"/>` : '<div style="width:100%;height:100%;display:grid;place-items:center;color:#c4ccd8">No image</div>'}</div>
+    ${thumbs}
+  </div>
+  <div>
+    ${p.brand ? `<div class="eyebrow">${esc(p.brand)}</div>` : ""}
+    <h1>${esc(p.title)}</h1>
+    <div class="pricerow">
+      <span class="price">${esc(p.price)}</span>
+      ${mrp ? `<span class="mrp">₹${Number(mrp).toLocaleString("en-IN")}</span>` : ""}
+    </div>
+    <div class="stock ${p.inStock ? "in" : "out"}"><span class="dot"></span>${p.inStock ? "In stock, ready to dispatch" : "Out of stock"}</div>
+    ${p.sizes.length ? `<div class="lbl">Size</div><div class="sizes">${p.sizes.slice(0, 30).map((s) => `<span class="sz">${esc(s)}</span>`).join("")}</div>` : ""}
+    ${p.buyUrl ? `<a class="cta" href="${esc(p.buyUrl)}" target="_blank" rel="noopener">View / Order →</a>` : ""}
+    <div class="assure">
+      <div><div class="t">Fast dispatch</div><div class="s">3–5 days, pan-India</div></div>
+      <div><div class="t">7-day returns</div><div class="s">On unused items</div></div>
+      <div><div class="t">Quality-checked</div><div class="s">Every piece</div></div>
+    </div>
+    ${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ""}
+  </div>
+</div>
+<div class="foot">Shared via Kartify</div>
+</div>
+<script>
+var IMGS=${JSON.stringify(p.imgs)};
+function pick(i){var h=document.getElementById('hero');if(h&&IMGS[i])h.src=IMGS[i];
+var t=document.querySelectorAll('.thumb');for(var j=0;j<t.length;j++)t[j].className='thumb'+(j===i?' on':'');}
+</script>
+</body></html>`;
 }
 
 function page404() {
