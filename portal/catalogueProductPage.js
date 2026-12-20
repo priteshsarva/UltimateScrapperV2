@@ -25,6 +25,24 @@ function getRow(dbName, id) {
   });
 }
 
+// Similar products from the same db — same sub-category first, else just recent.
+function getSimilar(dbName, catName, excludeId, limit = 8) {
+  return new Promise((resolve) => {
+    const db = new sqlite3.Database(path.join(DB_FOLDER, `${dbName}.db`), sqlite3.OPEN_READONLY, (e) => {
+      if (e) return resolve([]);
+      let clause = `productId != ? AND CAST(productOriginalPrice AS REAL) > 0`;
+      const params = [excludeId];
+      if (catName) { clause += ` AND catName = ?`; params.push(catName); }
+      params.push(limit);
+      db.all(
+        `SELECT productId, productName, productOriginalPrice, featuredimg, imageUrl
+           FROM PRODUCTS WHERE ${clause} ORDER BY productLastUpdated DESC LIMIT ?`,
+        params, (err, rows) => { db.close(); resolve(err ? [] : rows || []); }
+      );
+    });
+  });
+}
+
 // Shareable URL is a single clean segment: /p/<cat>-<id>  (e.g. /p/jd-8946).
 // Product ids repeat across category DBs, so the category is required to resolve
 // the right product — it's folded into one segment. The two-segment /p/:cat/:id
@@ -48,11 +66,18 @@ async function serveProduct(cat, id, req, res) {
     || (req.get("x-forwarded-host") ? `${req.protocol}://${req.get("x-forwarded-host")}` : `${req.protocol}://${req.get("host")}`)).replace(/\/+$/, "");
   const url = `${base}/p/${cat}-${id}`;
 
+  const similar = (await getSimilar(cat, row.catName, id, 8)).map((r) => {
+    const im = (() => { const a = parseArr(r.imageUrl); return r.featuredimg || a[0] || ""; })();
+    return { href: `${base}/p/${cat}-${r.productId}`, name: r.productName || "Product", price: inr(r.productOriginalPrice), image: im };
+  });
+
   res.set("content-type", "text/html; charset=utf-8").send(renderPage({
     title, price, priceNum: Number(row.productOriginalPrice) || 0, mrp: Number(row.productPriceWithoutDiscount) || 0,
     desc, cover: imgs[0] || "", imgs, sizes, url,
     brand: row.productBrand || "", inStock, catName: row.catName || "",
     buyUrl: row.productUrl || "",
+    base, cat, similar,
+    shareHref: `https://wa.me/?text=${encodeURIComponent(`${title} — ${price}\n${url}`)}`,
   }));
 }
 
@@ -95,6 +120,8 @@ body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,
 .brandname{color:#fff;font-weight:700;font-size:15.5px}
 .wrap{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 .crumb{font-size:12.5px;color:var(--muted);margin-bottom:20px}
+.crumb a{color:var(--muted);text-decoration:none}
+.crumb a:hover{color:var(--text);text-decoration:underline}
 .crumb span{color:var(--soft)}
 .grid{display:grid;grid-template-columns:1fr;gap:28px}
 @media(min-width:860px){.grid{grid-template-columns:1fr 1fr;gap:56px}}
@@ -117,7 +144,19 @@ h1{font-weight:700;font-size:27px;line-height:1.25;margin:0 0 18px;color:var(--t
 .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:10px}
 .sizes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
 .sz{min-width:46px;padding:9px 12px;border:1px solid #d8dee8;border-radius:8px;background:#fff;font-size:13.5px;color:var(--soft)}
-.cta{display:block;text-align:center;background:var(--accent);color:var(--ink);text-decoration:none;font-weight:800;padding:14px;font-size:15px;border-radius:11px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.cta{flex:1;min-width:150px;text-align:center;background:var(--accent);color:var(--ink);text-decoration:none;font-weight:800;padding:14px;font-size:15px;border-radius:11px}
+.share{flex:1;min-width:150px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#25D366;color:#07321c;text-decoration:none;font-weight:800;padding:14px;font-size:15px;border-radius:11px;cursor:pointer}
+.suggest{margin-top:48px}
+.suggest h2{font-size:18px;font-weight:700;margin:0 0 16px}
+.sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:720px){.sgrid{grid-template-columns:repeat(4,1fr)}}
+.scard{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;text-decoration:none;color:inherit;display:flex;flex-direction:column}
+.scard .im{aspect-ratio:1/1;background:#f4f5f8}
+.scard .im img{width:100%;height:100%;object-fit:cover}
+.scard .b{padding:10px}
+.scard .n{font-size:12.5px;line-height:1.35;height:34px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.scard .p{font-weight:700;font-size:13.5px;margin-top:5px}
 .assure{margin-top:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0}
 .assure .t{font-size:12.5px;font-weight:600;color:var(--text)}
 .assure .s{font-size:11px;color:var(--muted);margin-top:2px}
@@ -126,7 +165,7 @@ h1{font-weight:700;font-size:27px;line-height:1.25;margin:0 0 18px;color:var(--t
 </style></head><body>
 <div class="nav"><div class="in"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="104" fill="#0E1726"/><g fill="none" stroke="#c4f000" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"><circle cx="200" cy="200" r="76"/><path d="M250 250 L372 372"/><path d="M300 300 l34 -34"/><path d="M338 338 l34 -34"/></g></svg><div class="brandname">Kartify</div></div></div>
 <div class="wrap">
-<div class="crumb">Catalogue${p.catName ? ` &rsaquo; ${esc(p.catName)}` : ""} &rsaquo; <span>${esc(p.title)}</span></div>
+<div class="crumb"><a href="${esc(p.base)}/">Catalogue</a>${p.catName ? ` &rsaquo; <a href="${esc(p.base)}/?category=${encodeURIComponent(p.cat)}">${esc(p.catName)}</a>` : ""} &rsaquo; <span>${esc(p.title)}</span></div>
 <div class="grid">
   <div>
     <div class="hero">${p.cover ? `<img id="hero" src="${esc(p.cover)}" alt="${esc(p.title)}" referrerpolicy="no-referrer"/>` : '<div style="width:100%;height:100%;display:grid;place-items:center;color:#c4ccd8">No image</div>'}</div>
@@ -141,7 +180,13 @@ h1{font-weight:700;font-size:27px;line-height:1.25;margin:0 0 18px;color:var(--t
     </div>
     <div class="stock ${p.inStock ? "in" : "out"}"><span class="dot"></span>${p.inStock ? "In stock, ready to dispatch" : "Out of stock"}</div>
     ${p.sizes.length ? `<div class="lbl">Size</div><div class="sizes">${p.sizes.slice(0, 30).map((s) => `<span class="sz">${esc(s)}</span>`).join("")}</div>` : ""}
-    ${p.buyUrl ? `<a class="cta" href="${esc(p.buyUrl)}" target="_blank" rel="noopener">View / Order →</a>` : ""}
+    <div class="actions">
+      ${p.buyUrl ? `<a class="cta" href="${esc(p.buyUrl)}" target="_blank" rel="noopener">View / Order →</a>` : ""}
+      <a class="share" href="${esc(p.shareHref)}" target="_blank" rel="noopener">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.17L2 22l4.95-1.3A9.9 9.9 0 1 0 12.04 2Zm0 18.1a8.2 8.2 0 0 1-4.18-1.14l-.3-.18-2.94.77.78-2.87-.19-.3a8.2 8.2 0 1 1 7.03 3.72Zm4.5-6.14c-.25-.12-1.46-.72-1.69-.8-.23-.09-.39-.12-.56.12-.17.25-.64.8-.79.97-.14.17-.29.19-.54.06-.25-.12-1.04-.38-1.98-1.22-.73-.65-1.23-1.46-1.37-1.7-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.16-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.42l-.48-.01c-.17 0-.43.06-.66.31-.23.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.47-.07 1.46-.6 1.66-1.18.21-.58.21-1.07.14-1.18-.06-.11-.22-.17-.47-.29Z"/></svg>
+        Share on WhatsApp
+      </a>
+    </div>
     <div class="assure">
       <div><div class="t">Fast dispatch</div><div class="s">3–5 days, pan-India</div></div>
       <div><div class="t">7-day returns</div><div class="s">On unused items</div></div>
@@ -150,6 +195,7 @@ h1{font-weight:700;font-size:27px;line-height:1.25;margin:0 0 18px;color:var(--t
     ${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ""}
   </div>
 </div>
+${(p.similar && p.similar.length) ? `<div class="suggest"><h2>You may also like</h2><div class="sgrid">${p.similar.map((s) => `<a class="scard" href="${esc(s.href)}"><div class="im">${s.image ? `<img src="${esc(s.image)}" alt="${esc(s.name)}" loading="lazy" referrerpolicy="no-referrer"/>` : ""}</div><div class="b"><div class="n">${esc(s.name)}</div><div class="p">${esc(s.price)}</div></div></a>`).join("")}</div></div>` : ""}
 <div class="foot">Shared via Kartify</div>
 </div>
 <script>
