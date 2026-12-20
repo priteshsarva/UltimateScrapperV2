@@ -129,5 +129,44 @@ export async function searchCatalogue(qs = {}) {
     for (let i = 0; merged.length < total; i++) for (const l of lists) if (l[i]) merged.push(l[i]);
   }
   const pageRows = merged.slice(offset, offset + limit);
+  // Fallback: nothing in our DBs for this query -> ask JD's live API so a shopper
+  // still sees options (discovery funnel). Only for a real query, first page.
+  if (q && merged.length === 0 && page === 1) {
+    const live = await jdLiveSearch(q, limit);
+    if (live.length) return { page, count: live.length, hasMore: false, live: true, results: live };
+  }
   return { page, count: pageRows.length, hasMore: merged.length > offset + limit, results: pageRows };
+}
+
+// Live JD Web & Ship search — used only when our own catalogue has no match. One
+// cheap list call (no detail hydration), mapped to the same card shape. Resilient:
+// any failure returns [] so search still responds.
+const JD_API = "https://productsearchapi.jdwebnship.in/api";
+const JD_ASSETS = "https://assets.jdwebshop.com/";
+async function jdLiveSearch(q, limit) {
+  try {
+    const r = await fetch(`${JD_API}/products/search?search=${encodeURIComponent(q)}&sortBy=recently_added&page=1`,
+      { headers: { accept: "application/json" } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    const list = (j && j.data) || j || [];
+    return (Array.isArray(list) ? list : []).slice(0, limit).map((li) => {
+      const sub = String(li.subdomain_v2 || "").replace(/\/+$/, "");
+      const cover = li.cover_image ? JD_ASSETS + String(li.cover_image).replace(/^\/+/, "") : null;
+      return {
+        category: "jd",
+        productId: li.id,
+        name: li.name,
+        brand: String(li.name || "").trim().split(/\s+/).slice(0, 2).join(" "),
+        original_price: Math.round(Number(li.final_price ?? li.price) || 0),
+        image: cover,
+        sizes: Array.isArray(li.variations) ? li.variations.map((v) => String(v.variation)).filter(Boolean) : [],
+        catName: null,
+        in_stock: li.in_stock === true,
+        product_url: sub ? `${sub}/products/${li.id}` : null,
+        source_name: li.store_name || "JD",
+        live: true,
+      };
+    });
+  } catch { return []; }
 }
