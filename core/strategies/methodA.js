@@ -634,7 +634,18 @@ async function updateProduct(product, DB) {
                 values.push(JSON.stringify(product.availability));
             }
 
-
+            // Refresh the cover + gallery when we actually have new ones. Only when
+            // truthy, so a live-refresh of an out-of-stock page (no images) can't
+            // wipe a product's picture. Without this, an existing product keeps its
+            // first-ever image forever — stale/wrong covers after a re-scrape.
+            if (product.featuredimg && product.featuredimg !== row[0].featuredimg) {
+                updates.push(`featuredimg = ?`);
+                values.push(product.featuredimg);
+            }
+            if (Array.isArray(product.imageUrl) && product.imageUrl.length) {
+                const imgJson = JSON.stringify(product.imageUrl);
+                if (imgJson !== row[0].imageUrl) { updates.push(`imageUrl = ?`); values.push(imgJson); }
+            }
 
             // Check if there are fields to update
             if (updates.length > 0) {

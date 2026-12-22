@@ -61,6 +61,7 @@ import archiveRoutes from "./portal/archiveRoutes.js";
 import { sppSyncLogger } from './spp-sync-logger.js';
 import storeRoutes, { gatewayRouter as storeGatewayRouter } from "./portal/storeRoutes.js";
 import catalogueRoutes from "./portal/catalogueRoutes.js";
+import catalogueProductPage from "./portal/catalogueProductPage.js";
 import { searchPublicRoutes, searchAuthRoutes, searchPlanRoutes, searchPlanAdminRoutes } from "./portal/searchRoutes.js";
 import adminLogsRoutes from "./portal/adminLogsRoutes.js";
 import notificationRoutes from "./portal/notificationRoutes.js";
@@ -229,6 +230,7 @@ app.use("/store", storeGatewayRouter);                   // public: /store/pay0/
 app.use("/store", storeRoutes);                          // public: /store/:slug/* hosted storefronts
 app.use("/portal", hostedSiteRoutes);                     // vendor: /portal/hosted-sites...
 app.use("/portal", catalogueRoutes);                      // vendor: /portal/catalogue (research)
+app.use("/p", catalogueProductPage);                      // PUBLIC: /p/:cat/:id single-product share page
 app.use("/search", searchPublicRoutes);                   // PUBLIC landing: /search/catalogue, /quota, /sources
 app.use("/search-auth", searchAuthRoutes);                // PUBLIC: mobile OTP send/verify
 app.use("/search-plan", searchPlanRoutes);                // client: ₹100/mo search plan (authed)

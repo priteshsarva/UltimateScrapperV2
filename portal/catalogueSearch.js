@@ -1,6 +1,7 @@
 // Shared catalogue search over the raw scraped SQLite category files.
 // Used by the authed vendor tool (/portal/catalogue) AND the public search
 // landing (/search/catalogue) — one query path, two front doors.
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
@@ -9,6 +10,12 @@ import { query } from "./db.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
 export const CATEGORIES = ["watches", "shoes"];
+
+// Every category .db sitting in the folder (strips .db; -wal/-shm don't end in .db).
+const dbCategories = () => {
+  try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); }
+  catch { return []; }
+};
 
 function runReadonly(dbName, sql, params) {
   return new Promise((resolve, reject) => {
@@ -37,11 +44,27 @@ export async function searchCatalogue(qs = {}) {
   const offset = (page - 1) * limit;
 
   const sources = (await query(`select id, name, search_key, category from sources`)).rows;
-  const sourceFor = (fetchedFrom, category) =>
-    sources.find((s) => s.category === category && s.search_key && fetchedFrom && String(fetchedFrom).includes(s.search_key));
+  // Match the MOST SPECIFIC source (longest search_key) so a per-wholesaler source
+  // (e.g. badshahwatches.jdwebconnect.com) wins over a broad one and the card shows
+  // the real store name, not an aggregate.
+  const sourceFor = (fetchedFrom, category) => {
+    const ff = String(fetchedFrom || "");
+    let best = null;
+    for (const s of sources) {
+      if (s.category === category && s.search_key && ff.includes(s.search_key)) {
+        if (!best || String(s.search_key).length > String(best.search_key).length) best = s;
+      }
+    }
+    return best;
+  };
 
   const srcRow = source ? sources.find((s) => s.id === source) : null;
-  let cats = CATEGORIES.includes(cat) ? [cat] : CATEGORIES;
+  // Search EVERY category .db in the folder, plus any source category (covers a
+  // source whose db hasn't been created yet). So all scraped catalogues show up,
+  // not just the original watches/shoes pair.
+  const allCats = [...new Set([...dbCategories(), ...sources.map((s) => s.category).filter(Boolean)])];
+  const avail = allCats.length ? allCats : CATEGORIES;
+  let cats = (cat && avail.includes(cat)) ? [cat] : avail;
   if (srcRow) cats = [srcRow.category];
 
   const AV = `LOWER(CAST(COALESCE(availability,'0') AS TEXT))`;
@@ -106,5 +129,44 @@ export async function searchCatalogue(qs = {}) {
     for (let i = 0; merged.length < total; i++) for (const l of lists) if (l[i]) merged.push(l[i]);
   }
   const pageRows = merged.slice(offset, offset + limit);
+  // Fallback: nothing in our DBs for this query -> ask JD's live API so a shopper
+  // still sees options (discovery funnel). Only for a real query, first page.
+  if (q && merged.length === 0 && page === 1) {
+    const live = await jdLiveSearch(q, limit);
+    if (live.length) return { page, count: live.length, hasMore: false, live: true, results: live };
+  }
   return { page, count: pageRows.length, hasMore: merged.length > offset + limit, results: pageRows };
+}
+
+// Live JD Web & Ship search — used only when our own catalogue has no match. One
+// cheap list call (no detail hydration), mapped to the same card shape. Resilient:
+// any failure returns [] so search still responds.
+const JD_API = "https://productsearchapi.jdwebnship.in/api";
+const JD_ASSETS = "https://assets.jdwebshop.com/";
+async function jdLiveSearch(q, limit) {
+  try {
+    const r = await fetch(`${JD_API}/products/search?search=${encodeURIComponent(q)}&sortBy=recently_added&page=1`,
+      { headers: { accept: "application/json" } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    const list = (j && j.data) || j || [];
+    return (Array.isArray(list) ? list : []).slice(0, limit).map((li) => {
+      const sub = String(li.subdomain_v2 || "").replace(/\/+$/, "");
+      const cover = li.cover_image ? JD_ASSETS + String(li.cover_image).replace(/^\/+/, "") : null;
+      return {
+        category: "jd",
+        productId: li.id,
+        name: li.name,
+        brand: String(li.name || "").trim().split(/\s+/).slice(0, 2).join(" "),
+        original_price: Math.round(Number(li.final_price ?? li.price) || 0),
+        image: cover,
+        sizes: Array.isArray(li.variations) ? li.variations.map((v) => String(v.variation)).filter(Boolean) : [],
+        catName: null,
+        in_stock: li.in_stock === true,
+        product_url: sub ? `${sub}/products/${li.id}` : null,
+        source_name: li.store_name || "JD",
+        live: true,
+      };
+    });
+  } catch { return []; }
 }
