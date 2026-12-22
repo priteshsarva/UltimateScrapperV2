@@ -10,7 +10,7 @@
 //
 // Mount:  app.use("/portal", archiveRoutes)  ->  /portal/archive-stale/*
 import { Router } from "express";
-import { previewArchive, archiveStale, archiveStaleAll, listCategoryDbs } from "./dbMaintenance.js";
+import { previewArchive, archiveStale, archiveStaleAll, listCategoryDbs, restoreArchived } from "./dbMaintenance.js";
 
 const router = Router();
 
@@ -48,6 +48,20 @@ router.get("/archive-stale/run", async (req, res) => {
     if (category) return res.json(await archiveStale(category, months));
     res.json({ months: parseFloat(months) || 2, databases: await archiveStaleAll(months) });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /portal/archive-stale/restore?category=shoes&id=1&confirm=yes
+// Move product(s) back from <cat>_archive.db into the live db (keeps original id).
+// Omit id to restore the WHOLE category's archive. category is required.
+router.get("/archive-stale/restore", async (req, res) => {
+  if (!keyOk(req)) return res.status(403).json({ error: "bad or missing ?key" });
+  const { category, id } = req.query;
+  if (!category) return res.status(400).json({ error: "category is required" });
+  if (req.query.confirm !== "yes") {
+    return res.status(400).json({ error: "add &confirm=yes to actually restore", hint: "pass &id=<productId> to restore one product, omit it to restore the whole category" });
+  }
+  try { res.json(await restoreArchived(category, id)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 export default router;

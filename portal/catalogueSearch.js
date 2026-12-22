@@ -13,7 +13,7 @@ export const CATEGORIES = ["watches", "shoes"];
 
 // Every category .db sitting in the folder (strips .db; -wal/-shm don't end in .db).
 const dbCategories = () => {
-  try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); }
+  try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db") && !f.endsWith("_archive.db")).map((f) => f.slice(0, -3)); }
   catch { return []; }
 };
 
@@ -67,6 +67,18 @@ export async function searchCatalogue(qs = {}) {
   let cats = (cat && avail.includes(cat)) ? [cat] : avail;
   if (srcRow) cats = [srcRow.category];
 
+  // When out-of-stock products are being shown (stock = "out" or "" = all), also
+  // read each category's archive db (<cat>_archive.db) — archived products are all
+  // out of stock. Skipped for the default in-stock view so it stays fast and never
+  // touches the archive. Results are tagged with the LOGICAL category so /p links
+  // (/p/<cat>-<id>) resolve via the page's live→archive fallback.
+  const includeArchive = stock !== "in";
+  const targets = [];
+  for (const c of cats) {
+    targets.push({ db: c, cat: c });
+    if (includeArchive) targets.push({ db: `${c}_archive`, cat: c });
+  }
+
   const AV = `LOWER(CAST(COALESCE(availability,'0') AS TEXT))`;
   const SORTS = {
     newest: "productLastUpdated DESC",
@@ -91,10 +103,10 @@ export async function searchCatalogue(qs = {}) {
   };
   const need = offset + limit + 1;
 
-  const lists = await Promise.all(cats.map(async (c) => {
+  const lists = await Promise.all(targets.map(async ({ db, cat: c }) => {
     const { clause, params } = buildWhere();
     const rows = await runReadonly(
-      c,
+      db,
       `SELECT productId, productName, productBrand, productOriginalPrice, productUrl, productFetchedFrom,
               featuredimg, imageUrl, sizeName, catName, availability
          FROM PRODUCTS WHERE ${clause} ORDER BY ${orderBy} LIMIT ?`,

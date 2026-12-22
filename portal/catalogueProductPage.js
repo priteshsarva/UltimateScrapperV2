@@ -16,13 +16,21 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 const parseArr = (v) => { try { const a = JSON.parse(v); return Array.isArray(a) ? a.filter(Boolean) : (v ? [v] : []); } catch { return v ? [v] : []; } };
 
-function getRow(dbName, id) {
+function getFrom(file, id) {
   return new Promise((resolve) => {
-    const db = new sqlite3.Database(path.join(DB_FOLDER, `${dbName}.db`), sqlite3.OPEN_READONLY, (e) => {
+    const db = new sqlite3.Database(file, sqlite3.OPEN_READONLY, (e) => {
       if (e) return resolve(null);
       db.get(`SELECT * FROM PRODUCTS WHERE productId = ?`, [id], (err, row) => { db.close(); resolve(err ? null : row || null); });
     });
   });
+}
+
+// Look up by the stable productId: live db first, then the archive db — so a
+// shared /p link keeps working after the product is archived (out of stock).
+async function getRow(dbName, id) {
+  const live = await getFrom(path.join(DB_FOLDER, `${dbName}.db`), id);
+  if (live) return live;
+  return getFrom(path.join(DB_FOLDER, `${dbName}_archive.db`), id);
 }
 
 // Similar products from the same db — same sub-category first, else just recent.

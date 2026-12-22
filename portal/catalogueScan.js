@@ -28,7 +28,7 @@ const readAll = (dbName, sql) => new Promise((resolve) => {
 export async function refreshKnownBrands() {
   // scan every category .db in the folder plus any source category — so every
   // scraped catalogue's brands reach the brand map + filters, not just watches/shoes.
-  const dbCats = (() => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); } catch { return []; } })();
+  const dbCats = (() => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db") && !f.endsWith("_archive.db")).map((f) => f.slice(0, -3)); } catch { return []; } })();
   const srcCats = (await query(`select distinct category from sources`)).rows.map((r) => r.category).filter(Boolean);
   const scanList = [...new Set([...dbCats, ...srcCats])];
   if (!scanList.length) scanList.push(...CATEGORIES);

@@ -23,7 +23,7 @@ import { enqueueScrape } from "./scrapeQueue.js";
 import { dbManager } from "../models/dbManager.js";
 
 const DB_FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../databases");
-const dbCategories = () => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db")).map((f) => f.slice(0, -3)); } catch { return []; } };
+const dbCategories = () => { try { return fs.readdirSync(DB_FOLDER).filter((f) => f.endsWith(".db") && !f.endsWith("_archive.db")).map((f) => f.slice(0, -3)); } catch { return []; } };
 
 const API = "https://productsearchapi.jdwebnship.in/api";
 const router = Router();

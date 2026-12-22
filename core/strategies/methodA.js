@@ -574,6 +574,33 @@ function toBoolean(val) {
     return false; // or throw error
 }
 
+// Auto-restore on re-scrape: if this product (by productUrl) was archived (it went
+// out of stock earlier), pull it back out of <cat>_archive.db into the live DB with
+// its ORIGINAL productId — instead of letting a fresh INSERT mint a new id and
+// leave a duplicate behind in the archive. Returns the restored productId, or null.
+async function tryRestoreFromArchive(DB, productUrl) {
+    try {
+        const live = DB.filename;
+        if (!live || !/\.db$/i.test(live)) return null;
+        const arch = live.replace(/\.db$/i, "_archive.db");
+        if (!fs.existsSync(arch)) return null;
+        const run = (sql, p = []) => new Promise((res, rej) => DB.run(sql, p, function (e) { e ? rej(e) : res(this); }));
+        const get = (sql, p = []) => new Promise((res, rej) => DB.get(sql, p, (e, r) => (e ? rej(e) : res(r))));
+        const all = (sql, p = []) => new Promise((res, rej) => DB.all(sql, p, (e, r) => (e ? rej(e) : res(r || []))));
+        await run("ATTACH DATABASE ? AS arch", [arch]);
+        try {
+            const hit = await get("SELECT productId FROM arch.PRODUCTS WHERE productUrl = ?", [productUrl]);
+            if (!hit) return null;
+            const cols = (await all("PRAGMA table_info(PRODUCTS)")).map((c) => c.name).join(", ");
+            await run(`INSERT OR IGNORE INTO main.PRODUCTS (${cols}) SELECT ${cols} FROM arch.PRODUCTS WHERE productUrl = ?`, [productUrl]);
+            await run("DELETE FROM arch.PRODUCTS WHERE productUrl = ?", [productUrl]);
+            return hit.productId;
+        } finally {
+            await run("DETACH DATABASE arch").catch(() => {});
+        }
+    } catch { return null; }
+}
+
 async function updateProduct(product, DB) {
     console.log('from updateProduct');
     let skipforwordpress = false;
@@ -686,6 +713,15 @@ async function updateProduct(product, DB) {
                 }
             }
         } else {
+            // Not in the live DB — but it may be sitting in the archive (came back
+            // in stock). Restore it with its original id instead of making a new row.
+            const restoredId = await tryRestoreFromArchive(DB, product.productUrl);
+            if (restoredId) {
+                console.log(`Restored product ${restoredId} from archive (back in stock).`);
+                // fall through to a normal UPDATE so the fresh scrape data is applied
+                return await updateProduct(product, DB);
+            }
+
             console.log('No product found with the given URL.');
             console.log("Product uploaded");
 
