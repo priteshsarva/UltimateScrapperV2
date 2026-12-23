@@ -8,6 +8,7 @@ import sqlite3 from "sqlite3";
 import { query } from "./db.js";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { invalidateBrandMap } from "./brandMap.js";
+import { autoMapBrands, DEFAULT_THRESHOLD } from "./brandAutoMap.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
@@ -42,6 +43,19 @@ router.put("/brand-map", async (req, res) => {
     );
     invalidateBrandMap();
     res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /portal/admin/brand-map/auto  { dryRun?, threshold? }
+// Auto-map every still-unmapped known brand onto an existing mapped brand when
+// it's ≥ threshold (default 0.90) similar. dryRun=true previews without writing.
+// Never overwrites an existing mapping (insert ... on conflict do nothing).
+router.post("/brand-map/auto", async (req, res) => {
+  try {
+    const dryRun = !!req.body?.dryRun;
+    const threshold = req.body?.threshold != null ? Number(req.body.threshold) : DEFAULT_THRESHOLD;
+    const r = await autoMapBrands({ threshold, dryRun });
+    res.json({ ok: true, dryRun, ...r });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

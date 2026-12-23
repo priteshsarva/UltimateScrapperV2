@@ -11,6 +11,7 @@ import sqlite3 from "sqlite3";
 import { query } from "./db.js";
 import { notify } from "./notifications.js";
 import { refreshAllSourceCategoriesFromDB } from "./categories.js";
+import { autoMapBrands } from "./brandAutoMap.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
@@ -59,7 +60,31 @@ export async function refreshKnownBrands() {
   // First-ever run seeds the table silently (everything is "new") — don't dump a
   // notification listing hundreds of brands. Only notify on later runs.
   const firstRun = known.size === 0;
-  const newUnmapped = fresh.filter(([lw]) => !mapped.has(lw)).map(([, orig]) => orig);
+  let newUnmapped = fresh.filter(([lw]) => !mapped.has(lw)).map(([, orig]) => orig);
+
+  // Auto-map the new brands that are ≥90% similar to an already-mapped brand, so
+  // the admin only has to deal with genuinely-new ones. Skipped on the first run
+  // (no mappings exist yet to match against).
+  let autoMapped = [];
+  if (!firstRun && newUnmapped.length) {
+    try {
+      const r = await autoMapBrands({ candidates: newUnmapped });
+      autoMapped = r.mapped || [];
+      if (autoMapped.length) {
+        const done = new Set(autoMapped.map((m) => m.raw));
+        newUnmapped = newUnmapped.filter((orig) => !done.has(String(orig).toLowerCase()));
+        const shownA = autoMapped.slice(0, 40).map((m) => `${m.raw} → ${m.canonical}${m.secondary ? " · " + m.secondary : ""}`);
+        await notify({
+          audience: "admin",
+          type: "brands_automapped",
+          title: `${autoMapped.length} new brand${autoMapped.length === 1 ? "" : "s"} auto-mapped (≥90% match)`,
+          body: `Auto-mapped to existing brands: ${shownA.join(", ")}${autoMapped.length > shownA.length ? "…" : ""}. Review or undo any in Brand mapping.`,
+          meta: { automapped: autoMapped.slice(0, 200) },
+        }).catch(() => {});
+      }
+    } catch (e) { console.error("[scan] auto-map brands:", e.message); }
+  }
+
   if (!firstRun && newUnmapped.length) {
     const shown = newUnmapped.slice(0, 40);
     await notify({
@@ -71,7 +96,7 @@ export async function refreshKnownBrands() {
     }).catch(() => {});
   }
 
-  return { scanned: scanned.size, new: fresh.length, unmapped: newUnmapped.length, firstRun };
+  return { scanned: scanned.size, new: fresh.length, autoMapped: autoMapped.length, unmapped: newUnmapped.length, firstRun };
 }
 
 // Both scans together: categories + brands from the product DBs.
