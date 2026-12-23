@@ -16,6 +16,7 @@ import { generateEnrollmentKey } from "./keys.js";
 import { PRESETS } from "./storefrontPresets.js";
 import { listSiteBrands, listSiteSubcategories, listSiteSubBrands, categoryOriginalUrls, productPageUrl, productSourceUrls } from "./storeRoutes.js";
 import { listSiteRawCategories, saveSiteCategoryMapping } from "./categoryMap.js";
+import { suggestCategoryMappings, applyCategoryMappings } from "./categoryAutoMap.js";
 import { sendMail } from "./mailer.js";
 import { sendCustomerOrderEmail } from "./orderEmails.js";
 import { cfConfigured, createCustomHostname, getCustomHostname, deleteCustomHostname, dnsRecordsFor, isActive, statusOf, ensureWorkerRoute, deleteWorkerRoute } from "./cloudflareSaas.js";
@@ -750,6 +751,21 @@ clientRouter.put("/hosted-sites/:id/category-map", asyncH(async (req, res) => {
   if (!cat_name) return res.status(400).json({ error: "cat_name required" });
   await saveSiteCategoryMapping(req.params.id, db_name, cat_name, canonical);
   res.json({ ok: true });
+}));
+
+// POST /portal/hosted-sites/:id/category-map/auto
+//   { dryRun:true }           -> suggestions learned from previous data (editable in UI)
+//   { items:[{db_name,cat_name,canonical}] } -> apply the vendor-reviewed list
+//   { }                       -> apply all current suggestions as-is
+clientRouter.post("/hosted-sites/:id/category-map/auto", asyncH(async (req, res) => {
+  if (!(await ownedSite(req.params.id, req.user.sub))) return res.status(404).json({ error: "Site not found" });
+  const threshold = req.body?.threshold != null ? Number(req.body.threshold) : undefined;
+  if (req.body?.dryRun) {
+    return res.json({ dryRun: true, suggestions: await suggestCategoryMappings(req.params.id, { threshold }) });
+  }
+  const items = Array.isArray(req.body?.items) ? req.body.items : null;
+  const r = await applyCategoryMappings(req.params.id, items, { threshold });
+  res.json({ ok: true, ...r });
 }));
 
 // GET /portal/hosted-sites/presets  -> shipped homepage presets

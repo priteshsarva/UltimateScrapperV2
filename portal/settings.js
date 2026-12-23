@@ -79,6 +79,16 @@ const DEFAULT_PROVIDERS = {
     webhook_url: "",   // informational (shown in the admin UI)
     enabled: false,
   },
+  razorpay: {
+    label: "Razorpay",
+    title: "Card / UPI / Netbanking",
+    description: "Pay securely by UPI, card or netbanking.",
+    base_url: "https://api.razorpay.com",
+    api_key: "",       // Razorpay Key Id (rzp_live_… / rzp_test_…)
+    secret: "",        // Razorpay Key Secret
+    webhook_url: "",
+    enabled: false,
+  },
 };
 
 // Read the registry, migrating the old single-object shape and merging defaults.
@@ -118,6 +128,16 @@ export async function getActiveProvider() {
       api_key: p.api_key || process.env.PAY0_USER_TOKEN || "",
       secret: p.secret || "",
       enabled: p.enabled != null ? !!p.enabled : !!(p.api_key || process.env.PAY0_USER_TOKEN),
+    };
+  }
+  if (id === "razorpay") {
+    return {
+      id,
+      label: p.label, title: p.title, description: p.description, webhook_url: p.webhook_url,
+      base_url: p.base_url || process.env.RAZORPAY_BASE_URL || "https://api.razorpay.com",
+      api_key: p.api_key || process.env.RAZORPAY_KEY_ID || "",
+      secret: p.secret || process.env.RAZORPAY_KEY_SECRET || "",
+      enabled: p.enabled != null ? !!p.enabled : !!(p.api_key || process.env.RAZORPAY_KEY_ID),
     };
   }
   return { id, ...p };

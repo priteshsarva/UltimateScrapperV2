@@ -23,6 +23,7 @@ import { applyBrandToRows, rawBrandsFor, canonicalBrand, subBrandsFor, rawBrands
 import { getPlatformUpi, getActiveProvider } from "./settings.js";
 import { notify as notifyFeed } from "./notifications.js";
 import { createOrder as pay0CreateOrder, checkStatus as pay0CheckStatus } from "./pay0.js";
+import { createOrder as rzpCreateOrder, checkStatus as rzpCheckStatus } from "./razorpay.js";
 import { verifyOrderPayment } from "./orderVerify.js";
 import { computeCheckout, resolveMethod, enabledMethods } from "./checkoutMath.js";
 import { jdStatusLabel } from "./jdwebship.js";
@@ -354,16 +355,24 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
   // it (site.payment_mode). No online collection — buyer finalises on WhatsApp.
   const whatsappOnly = !!enr.payment_locked || site.payment_mode === "whatsapp";
   const platformUpi = (!whatsappOnly && payoutMode === "platform") ? await getPlatformUpi() : null;
-  // Effective collector: 'whatsapp' wins; else 'pay0' only when the site is set to
-  // it AND Pay0 is actually configured; otherwise the manual UPI/WhatsApp flow.
+  // Effective collector: 'whatsapp' wins; else the active gateway (pay0|razorpay)
+  // when the site uses gateway collection AND it's configured; otherwise manual UPI.
+  // `method` carries the provider id; `flow` is what the storefront branches on
+  // ('gateway' redirects, 'upi' shows the QR, 'whatsapp' confirms on chat).
   let method = "upi";
   if (whatsappOnly) method = "whatsapp";
-  else if ((enrRow.store_gateway || "pay0") === "pay0") {
-    try { if ((await getActiveProvider()).enabled) method = "pay0"; } catch { /* stay upi */ }
+  else if ((enrRow.store_gateway || "pay0") !== "upi") {
+    try {
+      const gw = await gatewayFor(enr.id);
+      const enabled = gw.isOwn || (await getActiveProvider()).enabled;
+      if (enabled) method = gw.id; // 'pay0' | 'razorpay'
+    } catch { /* stay upi */ }
   }
+  const flow = method === "whatsapp" ? "whatsapp" : (method === "upi" ? "upi" : "gateway");
   const payment = {
     mode: payoutMode,
     method,
+    flow,
     // No UPI in WhatsApp-only mode, so the storefront shows no pay step anywhere.
     upi_id: whatsappOnly ? null : (payoutMode === "platform" ? (platformUpi.upi_id || null) : (site.upi_id || null)),
     upi_name: whatsappOnly ? null : (payoutMode === "platform" ? (platformUpi.upi_name || null) : (site.upi_name || null)),
@@ -824,8 +833,9 @@ router.get("/:slug/menu", resolveStore, asyncH(async (req, res) => {
   const navItems = (site.nav && Array.isArray(site.nav.items)) ? site.nav.items : [];
   const labelOf = (db) => navItems.find((i) => i.category === db)?.label || (db.charAt(0).toUpperCase() + db.slice(1));
 
-  // primary categories in the vendor's order
-  let dbNames = [...new Set(allSources.map((s) => s.db_name))];
+  // primary categories in the vendor's order. Hidden/catch-all dbs (e.g. "jd")
+  // are never shown in the nav menu — their products still appear via search.
+  let dbNames = [...new Set(allSources.map((s) => s.db_name))].filter((db) => String(db).trim().toLowerCase() !== "jd");
   if (navItems.length) {
     const rank = new Map(navItems.map((it, i) => [it.category, i]));
     dbNames = dbNames.sort((a, b) => (rank.has(a) ? rank.get(a) : 999) - (rank.has(b) ? rank.get(b) : 999));
@@ -1320,6 +1330,19 @@ async function gatewayCredsFor(enrId) {
   return null;
 }
 
+// Resolve which gateway + creds collect for a store: a vendor's own (legacy Pay0)
+// creds if configured, else the platform's active provider (pay0 OR razorpay).
+// Returns { id, creds, isOwn }. Keeps the pay routes provider-agnostic.
+async function gatewayFor(enrId) {
+  const own = await gatewayCredsFor(enrId);
+  if (own) return { id: "pay0", creds: own, isOwn: true };     // vendor's own Pay0 account
+  const a = await getActiveProvider();
+  if (a.id === "razorpay") return { id: "razorpay", creds: { key_id: a.api_key, key_secret: a.secret, base_url: a.base_url }, isOwn: false };
+  return { id: "pay0", creds: null, isOwn: false };            // platform Pay0 (adapter falls back to active config)
+}
+const gwCreate = (id) => (id === "razorpay" ? rzpCreateOrder : pay0CreateOrder);
+const gwCheck = (id) => (id === "razorpay" ? rzpCheckStatus : pay0CheckStatus);
+
 // Start a Pay0 gateway payment for an order → { payment_url } to redirect to.
 router.post("/:slug/orders/:orderNo/pay-start", resolveStore, asyncH(async (req, res) => {
   const enr = req.storeEnrollment;
@@ -1333,10 +1356,11 @@ router.post("/:slug/orders/:orderNo/pay-start", resolveStore, asyncH(async (req,
   const amount = Number(o.online_amount != null ? o.online_amount : o.total);
   if (!(amount > 0)) return res.status(400).json({ error: "This is a cash-on-delivery order — nothing to pay online." });
   const SELF = (process.env.SELF_URL || process.env.SERVER_URL || `https://${req.get("host")}`).replace(/\/+$/, "");
-  const r = await pay0CreateOrder({
+  const gw = await gatewayFor(enr.id);
+  const r = await gwCreate(gw.id)({
     amount, orderId: `SO-${o.id}`, customerMobile: o.buyer_phone || "",
     redirectUrl: `${SELF}/store/pay0/callback?order=${o.id}`, remark: `${enr.slug} ${o.order_no}`,
-    creds: await gatewayCredsFor(enr.id),
+    creds: gw.creds,
   });
   if (!r.ok || !r.payment_url) return res.status(502).json({ error: r.message || "Could not start the payment." });
   await query(`update orders set gateway_order_id=$2, gateway_payment_url=$3, channel='gateway' where id=$1`, [o.id, r.order_id, r.payment_url]);
@@ -1350,7 +1374,8 @@ router.get("/:slug/orders/:orderNo/pay-verify", resolveStore, asyncH(async (req,
   if (!o) return res.status(404).json({ error: "Order not found" });
   if (o.payment_status === "verified") return res.json({ paid: true });
   if (!o.gateway_order_id) return res.json({ paid: false });
-  const st = await pay0CheckStatus(o.gateway_order_id, await gatewayCredsFor(enr.id));
+  const gw = await gatewayFor(enr.id);
+  const st = await gwCheck(gw.id)(o.gateway_order_id, gw.creds);
   if (st.paid) { await verifyOrderPayment(o.id, { utr: st.utr }); return res.json({ paid: true }); }
   res.json({ paid: false });
 }));
@@ -1407,7 +1432,9 @@ router.get("/:slug/me/orders/:orderNo", resolveStore, identifyCustomer, requireC
   res.json({ order, items, shipments });
 }));
 
-// Pay0 redirects the buyer here after payment; verify + bounce to the store.
+// The gateway (Pay0 or Razorpay) redirects the buyer here after payment; verify
+// via the right adapter + bounce back to the store. Path kept as /pay0/callback
+// for back-compat — it serves whichever gateway is active.
 gatewayRouter.get("/pay0/callback", asyncH(async (req, res) => {
   const id = req.query.order;
   const o = id ? (await query(
@@ -1416,8 +1443,8 @@ gatewayRouter.get("/pay0/callback", asyncH(async (req, res) => {
   )).rows[0] : null;
   if (!o) return res.redirect("/");
   if (o.payment_status !== "verified" && o.gateway_order_id) {
-    try { const st = await pay0CheckStatus(o.gateway_order_id, await gatewayCredsFor(o.enrollment_id)); if (st.paid) await verifyOrderPayment(o.id, { utr: st.utr }); }
-    catch (e) { console.error("[pay0 callback]", e.message); }
+    try { const gw = await gatewayFor(o.enrollment_id); const st = await gwCheck(gw.id)(o.gateway_order_id, gw.creds); if (st.paid) await verifyOrderPayment(o.id, { utr: st.utr }); }
+    catch (e) { console.error("[pay callback]", e.message); }
   }
   res.redirect(storePayUrl({ slug: o.slug }, o.order_no));
 }));
