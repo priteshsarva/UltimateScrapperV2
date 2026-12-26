@@ -569,8 +569,8 @@ clientRouter.get("/hosted-sites/:id/settings", asyncH(async (req, res) => {
 }));
 
 const SETTINGS_FIELDS = ["store_name", "logo_url", "favicon_url", "theme", "whatsapp", "upi_id", "upi_name", "payment_position", "payment_mode", "email", "phone",
-  "address", "social_urls", "hero", "announcement", "about", "policies", "pricing", "sections", "analytics", "nav", "reviews", "preset", "checkout"];
-const JSONB_FIELDS = new Set(["theme", "address", "social_urls", "hero", "policies", "pricing", "sections", "analytics", "nav", "reviews", "checkout"]);
+  "address", "social_urls", "hero", "announcement", "about", "policies", "pricing", "sections", "analytics", "nav", "reviews", "preset", "checkout", "product_page"];
+const JSONB_FIELDS = new Set(["theme", "address", "social_urls", "hero", "policies", "pricing", "sections", "analytics", "nav", "reviews", "checkout", "product_page"]);
 // Payment settings the vendor may NOT touch once an admin has locked the store to
 // WhatsApp-only. Enforced server-side so a direct API call can't bypass the UI.
 const PAYMENT_FIELDS = new Set(["upi_id", "upi_name", "payment_position", "payment_mode", "checkout"]);
