@@ -269,8 +269,12 @@ export async function scrapeSingleProductMethodA(productUrl, dbName) {
     const finalName = freshData.productName || existingRow.productName;
     const finalPrice = freshData.productOriginalPrice || existingRow.productOriginalPrice;
 
-    // Always trust the live scraper for availability and images
-    const finalAvailability = freshData.availability;
+    // Title AND price are mandatory: if THIS scrape didn't find both, treat the
+    // product as unavailable (stock 0), even when the page didn't 404. The merge
+    // below still keeps the old name/price, so nothing is lost — it just hides
+    // until a later scrape finds the details again.
+    const foundCore = !!freshData.productName && Number(freshData.productOriginalPrice) > 0;
+    const finalAvailability = foundCore ? freshData.availability : 0;
     const finalImages = freshData.imageUrl.length > 0 ? JSON.stringify(freshData.imageUrl) : existingRow.imageUrl;
     const finalFeatured = freshData.featuredimg || existingRow.featuredimg;
     const finalVideo = freshData.videoUrl || existingRow.videoUrl;

@@ -91,14 +91,18 @@ export async function scrapeSingleProductMethodC(productUrl, dbName) {
   if (!existing) throw new Error(`Product URL not in '${dbName}' DB — cannot merge.`);
 
   const finalImages = fresh.imageUrl.length ? JSON.stringify(fresh.imageUrl) : existing.imageUrl;
+  // Title AND price are mandatory: if THIS scrape didn't find both, treat the
+  // product as unavailable (stock 0). Old name/price are kept via the merge.
+  const foundCore = !!fresh.productName && Number(fresh.productOriginalPrice) > 0;
+  const finalAvailability = foundCore ? fresh.availability : 0;
   const params = [
     fresh.productName || existing.productName,
     fresh.productOriginalPrice || existing.productOriginalPrice,
-    fresh.availability,
+    finalAvailability,
     finalImages,
     fresh.featuredimg || existing.featuredimg,
     fresh.videoUrl || existing.videoUrl,
-    fresh.availability === 0 ? '[]' : JSON.stringify(fresh.sizeName),
+    finalAvailability === 0 ? '[]' : JSON.stringify(fresh.sizeName),
     Date.now(),
     productUrl,
   ];

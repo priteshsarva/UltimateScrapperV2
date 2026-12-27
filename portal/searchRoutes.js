@@ -24,13 +24,16 @@ import { logCatalogue, logLoginAttempt } from "./activityLog.js";
 // Fire-and-forget live re-scrape of one product when it's opened from search.
 // Guarded so public traffic can't pile onto the Puppeteer gate: per-product
 // cooldown + a global in-flight cap, and only when the row is actually stale.
-const CATS = new Set(["watches", "shoes"]);
+// A category is also a SQLite filename (dbManager opens `<category>.db`), so only
+// allow a safe slug — this both blocks path traversal AND lets EVERY category
+// (sunglasses, jd, …) live-refresh, not just the original watches/shoes pair.
+const SAFE_CAT = /^[a-z0-9_-]{1,40}$/;
 const _refreshing = new Set();
 const _lastRefresh = new Map();
 const REFRESH_COOLDOWN_MS = 60 * 1000;
 const REFRESH_MAX_INFLIGHT = Math.max(1, parseInt(process.env.REFRESH_MAX_INFLIGHT, 10) || 4);
 export function kickLiveRefresh(category, productId) {
-  if (!CATS.has(category) || !productId) return;
+  if (!productId || !SAFE_CAT.test(String(category || ""))) return;
   const k = category + ":" + productId;
   if (_refreshing.has(k)) return;
   if (_lastRefresh.has(k) && Date.now() - _lastRefresh.get(k) < REFRESH_COOLDOWN_MS) return;

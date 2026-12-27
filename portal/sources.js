@@ -8,19 +8,30 @@ import { dbManager } from "../models/dbManager.js";
 // archive (<category>_archive.db). Matches on productFetchedFrom LIKE search_key,
 // the same rule the feed/catalogue use. Returns the number of rows removed.
 const runDel = (DB, sql, p = []) => new Promise((res) => DB.run(sql, p, function () { res(this ? this.changes : 0); }));
+// Normalize a key to a bare host/path so it matches productFetchedFrom even when
+// the source stored search_key/base_url as a full URL (protocol + trailing slash),
+// while the scraped rows hold the bare "https://host" with no trailing slash.
+const normKey = (u) => String(u || "").trim().toLowerCase()
+  .replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+
 export async function deleteSourceProducts(id) {
   const src = await getSource(id);
   if (!src) { const e = new Error("Source not found"); e.status = 404; throw e; }
-  if (!src.category || !src.search_key) return { deleted: 0 };
+  // Match on search_key AND base_url (normalized), against both productFetchedFrom
+  // and productUrl — so a trailing-slash/protocol quirk can't silently match 0.
+  const keys = [...new Set([normKey(src.search_key), normKey(src.base_url)].filter((k) => k && k.length >= 3))];
+  if (!src.category || !keys.length) return { deleted: 0, keys, category: src.category || null };
   let deleted = 0;
   for (const cat of [src.category, `${src.category}_archive`]) {
     try {
       const DB = await dbManager.getDb(cat);
-      deleted += await runDel(DB, `DELETE FROM PRODUCTS WHERE productFetchedFrom LIKE ?`, [`%${src.search_key}%`]);
+      for (const key of keys) {
+        deleted += await runDel(DB, `DELETE FROM PRODUCTS WHERE productFetchedFrom LIKE ? OR productUrl LIKE ?`, [`%${key}%`, `%${key}%`]);
+      }
     } catch { /* archive db may not exist — ignore */ }
   }
   await query(`update sources set product_count=0 where id=$1`, [id]).catch(() => {});
-  return { deleted };
+  return { deleted, keys, category: src.category };
 }
 
 // Categories are FREE-FORM now (any niche, not just shoes/watches) — but a

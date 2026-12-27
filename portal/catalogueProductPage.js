@@ -7,6 +7,8 @@ import { Router } from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
+import { kickLiveRefresh } from "./searchRoutes.js";
+import { isStale } from "../core/refreshProduct.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
@@ -61,6 +63,11 @@ async function serveProduct(cat, id, req, res) {
   const row = (cat && id) ? await getRow(cat, id) : null;
   if (!row) return res.status(404).set("content-type", "text/html; charset=utf-8").send(page404());
 
+  // Opening this share page kicks a background live re-scrape (rate-limited; only
+  // when the row is actually stale) so the price/stock refresh for the next load —
+  // same behaviour as the storefront and portal catalogue.
+  kickLiveRefresh(cat, id);
+
   const imgs = (() => { const a = parseArr(row.imageUrl); const c = row.featuredimg; return c && !a.includes(c) ? [c, ...a] : (a.length ? a : (c ? [c] : [])); })();
   const sizes = parseArr(row.sizeName).filter((s) => s && !["null", "undefined", "-", "n/a"].includes(String(s).trim().toLowerCase()));
   const inStock = ["1", "true"].includes(String(row.availability ?? "0").toLowerCase());
@@ -86,8 +93,32 @@ async function serveProduct(cat, id, req, res) {
     buyUrl: row.productUrl || "",
     base, cat, similar,
     shareHref: `https://wa.me/?text=${encodeURIComponent(`${title} — ${price}\n${url}`)}`,
+    // live-update hook: when this row was stale, the kickLiveRefresh above is
+    // scraping in the background — the client polls /p/j/<slug> and swaps in the
+    // fresh price/stock/sizes/images when productLastUpdated changes (no reload).
+    slug: `${cat}-${id}`, lastUpdated: String(row.productLastUpdated || ""), pollRefresh: isStale(row),
   }));
 }
+
+// JSON snapshot of one product, for the in-page live-update poll. Declared before
+// the /:slug and /:cat/:id catch-alls so "j" isn't swallowed as a category.
+router.get("/j/:slug", async (req, res) => {
+  const m = String(req.params.slug || "").match(/^(.+)-(\d+)$/);
+  if (!m) return res.status(404).json({ error: "not found" });
+  const cat = m[1].replace(/[^a-z0-9_-]/gi, "");
+  const id = parseInt(m[2], 10);
+  const row = (cat && id) ? await getRow(cat, id) : null;
+  if (!row) return res.status(404).json({ error: "not found" });
+  const imgs = (() => { const a = parseArr(row.imageUrl); const c = row.featuredimg; return c && !a.includes(c) ? [c, ...a] : (a.length ? a : (c ? [c] : [])); })();
+  const sizes = parseArr(row.sizeName).filter((s) => s && !["null", "undefined", "-", "n/a"].includes(String(s).trim().toLowerCase()));
+  res.json({
+    lastUpdated: String(row.productLastUpdated || ""),
+    price: inr(row.productOriginalPrice), priceNum: Number(row.productOriginalPrice) || 0,
+    mrp: Number(row.productPriceWithoutDiscount) || 0,
+    inStock: ["1", "true"].includes(String(row.availability ?? "0").toLowerCase()),
+    sizes, imgs,
+  });
+});
 
 // /p/<cat>-<id>  — the primary single-segment form.
 router.get("/:slug", (req, res) => {
@@ -210,6 +241,36 @@ ${(p.similar && p.similar.length) ? `<div class="suggest"><h2>You may also like<
 var IMGS=${JSON.stringify(p.imgs)};
 function pick(i){var h=document.getElementById('hero');if(h&&IMGS[i])h.src=IMGS[i];
 var t=document.querySelectorAll('.thumb');for(var j=0;j<t.length;j++)t[j].className='thumb'+(j===i?' on':'');}
+</script>
+<script>
+// Live update: while a background re-scrape runs, poll for the fresh row and swap
+// price / stock / sizes / images in place — no page reload.
+(function(){
+  if(!${p.pollRefresh ? "true" : "false"}) return;
+  var SLUG=${JSON.stringify(p.slug || "")}, WAS=${JSON.stringify(String(p.lastUpdated || ""))}, n=0, MAX=16;
+  var timer=setInterval(function(){
+    if(++n>MAX){clearInterval(timer);return;}
+    fetch('/p/j/'+SLUG,{headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if(!d||!d.lastUpdated||d.lastUpdated===WAS)return;
+      clearInterval(timer); apply(d);
+    }).catch(function(){});
+  },3000);
+  function esc(s){var e=document.createElement('div');e.textContent=s==null?'':String(s);return e.innerHTML;}
+  function apply(d){
+    var pe=document.querySelector('.price'); if(pe)pe.textContent=d.price;
+    var me=document.querySelector('.mrp');
+    if(me){ if(d.mrp>d.priceNum){me.textContent='₹'+Number(d.mrp).toLocaleString('en-IN');me.style.display='';} else {me.style.display='none';} }
+    var se=document.querySelector('.stock');
+    if(se){ se.className='stock '+(d.inStock?'in':'out'); se.innerHTML='<span class="dot"></span>'+(d.inStock?'In stock, ready to dispatch':'Out of stock'); }
+    var sb=document.querySelector('.sizes');
+    if(sb){ sb.innerHTML=(d.sizes&&d.sizes.length)?d.sizes.slice(0,30).map(function(s){return '<span class="sz">'+esc(s)+'</span>';}).join(''):''; }
+    if(d.imgs&&d.imgs.length){ IMGS=d.imgs; var h=document.getElementById('hero'); if(h)h.src=d.imgs[0]; }
+    var t=document.createElement('div');
+    t.textContent='\u2713 Updated with the latest price & stock';
+    t.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17160F;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:9999;box-shadow:0 8px 26px rgba(0,0,0,.25)';
+    document.body.appendChild(t); setTimeout(function(){t.remove();},4000);
+  }
+})();
 </script>
 </body></html>`;
 }
