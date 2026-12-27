@@ -43,7 +43,7 @@ export async function searchCatalogue(qs = {}) {
   const page = Math.max(1, parseInt(qs.page, 10) || 1);
   const offset = (page - 1) * limit;
 
-  const sources = (await query(`select id, name, search_key, category from sources`)).rows;
+  const sources = (await query(`select id, name, search_key, category, status from sources`)).rows;
   // Match the MOST SPECIFIC source (longest search_key) so a per-wholesaler source
   // (e.g. badshahwatches.jdwebconnect.com) wins over a broad one and the card shows
   // the real store name, not an aggregate.
@@ -114,6 +114,8 @@ export async function searchCatalogue(qs = {}) {
     ).catch(() => []);
     return rows.map((r) => {
       const src = sourceFor(r.productFetchedFrom, c);
+      // paused source → hide its products from the catalogue (most-specific match wins)
+      if (src && src.status && src.status !== "active") return null;
       const imgs = parseImages(r);
       return {
         category: c,
@@ -128,7 +130,7 @@ export async function searchCatalogue(qs = {}) {
         product_url: r.productUrl,
         source_name: src ? src.name : (String(r.productFetchedFrom || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "") || "—"),
       };
-    });
+    }).filter(Boolean);
   }));
 
   let merged;

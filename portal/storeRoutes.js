@@ -430,6 +430,7 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     // Vendor-toggled product-page blocks (shipping strip, trust badges, info
     // accordions, "how it works" steps, prepaid banner). See product_page.sql.
     product_page: site.product_page || {},
+    offer_popup: site.offer_popup || {},
     policies: site.policies || {},
     sections: Array.isArray(site.sections) ? site.sections : [],
     preset: site.preset || null,

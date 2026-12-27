@@ -1,7 +1,7 @@
 // /portal/admin/sources/*  — admin control over the scrape registry.
 import { Router } from "express";
 import { requireAuth, requireAdmin } from "./auth.js";
-import { listSources, getSource, upsertSource, setSourceStatus, deleteSource } from "./sources.js";
+import { listSources, getSource, upsertSource, setSourceStatus, deleteSource, deleteSourceProducts } from "./sources.js";
 import { enqueueScrape, scrapeQueueDepth, scrapeState } from "./scrapeQueue.js";
 
 const router = Router();
@@ -41,6 +41,17 @@ router.post("/", async (req, res) => {
     res.json({ source: await upsertSource({ id, name, category, method, base_url, search_key }) });
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+// DELETE /portal/admin/sources/:id/products  — purge all of this source's scraped
+// products from SQLite (live + archive). Leaves the source registry row intact.
+router.delete("/:id/products", async (req, res) => {
+  try {
+    const out = await deleteSourceProducts(req.params.id);
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
   }
 });
 

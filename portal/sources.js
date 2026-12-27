@@ -2,6 +2,26 @@
 // The scraper still WRITES products to SQLite; this only governs the
 // list/config of sources and is what gives admin control + the approval flow.
 import { query } from "./db.js";
+import { dbManager } from "../models/dbManager.js";
+
+// Delete every product this source scraped, from its live category .db AND its
+// archive (<category>_archive.db). Matches on productFetchedFrom LIKE search_key,
+// the same rule the feed/catalogue use. Returns the number of rows removed.
+const runDel = (DB, sql, p = []) => new Promise((res) => DB.run(sql, p, function () { res(this ? this.changes : 0); }));
+export async function deleteSourceProducts(id) {
+  const src = await getSource(id);
+  if (!src) { const e = new Error("Source not found"); e.status = 404; throw e; }
+  if (!src.category || !src.search_key) return { deleted: 0 };
+  let deleted = 0;
+  for (const cat of [src.category, `${src.category}_archive`]) {
+    try {
+      const DB = await dbManager.getDb(cat);
+      deleted += await runDel(DB, `DELETE FROM PRODUCTS WHERE productFetchedFrom LIKE ?`, [`%${src.search_key}%`]);
+    } catch { /* archive db may not exist — ignore */ }
+  }
+  await query(`update sources set product_count=0 where id=$1`, [id]).catch(() => {});
+  return { deleted };
+}
 
 // Categories are FREE-FORM now (any niche, not just shoes/watches) — but a
 // category is also a SQLite FILENAME (dbManager opens `<category>.db`), so every
