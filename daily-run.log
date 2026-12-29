@@ -237,10 +237,9 @@
 [2026-12-26 12:00:03] Node.js started. PID: 18684
 [2026-12-26 12:00:09] Server is ready.
 [2026-12-26 12:00:11] Scraper completed. HTTP Status: 200
-[2026-12-26 12:00:11] Server will remain running until 12/26/2026 17:00:01.
-[2026-12-29 10:22:41] Starting daily scraper for 2026-12-29.
-[2026-12-29 10:22:43] Server not running. Starting Node.js.
-[2026-12-29 10:22:44] Node.js started. PID: 28500
-[2026-12-29 10:22:50] Server is ready.
-[2026-12-29 10:22:52] Scraper completed. HTTP Status: 200
-[2026-12-29 10:22:52] Server will remain running until 12/29/2026 15:22:41.
+[2026-12-29 12:51:46] Starting daily scraper for 2026-12-29.
+[2026-12-29 12:51:47] Server not running. Starting Node.js.
+[2026-12-29 12:51:48] Node.js started. PID: 17100
+[2026-12-29 12:51:52] Server is ready.
+[2026-12-29 12:51:55] Scraper completed. HTTP Status: 200
+[2026-12-29 12:51:55] Server will remain running until 12/29/2026 17:51:46.
