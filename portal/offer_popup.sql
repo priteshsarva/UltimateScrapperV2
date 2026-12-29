@@ -1,0 +1,19 @@
+-- Per-store "unlock your offer" lead-capture popup config (one JSONB blob).
+-- Shape:
+--   {
+--     "enabled": false,
+--     "eyebrow": "Login to unlock your",
+--     "headline": "Exclusive Offer",
+--     "features": [
+--       { "icon": "🚚", "title": "FAST DELIVERY", "sub": "Prepaid orders" },
+--       { "icon": "💵", "title": "FREE COD",      "sub": "Cash on delivery" },
+--       { "icon": "✓",  "title": "100% GENUINE",  "sub": "Verified pieces" }
+--     ],
+--     "button_text": "Get my code",
+--     "fine_print": "We'll send your offer on WhatsApp. Reply STOP any time.",
+--     "delay_seconds": 3
+--   }
+-- The store logo (logo_url) is reused automatically. On submit the popup opens the
+-- store's WhatsApp (site.whatsapp) with the shopper's number prefilled, so the
+-- vendor receives the lead where they already reply.
+alter table site_settings add column if not exists offer_popup jsonb not null default '{}'::jsonb;

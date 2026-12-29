@@ -427,6 +427,10 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     hero: site.hero || {},
     announcement: site.announcement || "",
     about: site.about || "",
+    // Vendor-toggled product-page blocks (shipping strip, trust badges, info
+    // accordions, "how it works" steps, prepaid banner). See product_page.sql.
+    product_page: site.product_page || {},
+    offer_popup: site.offer_popup || {},
     policies: site.policies || {},
     sections: Array.isArray(site.sections) ? site.sections : [],
     preset: site.preset || null,
@@ -439,6 +443,23 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     live: !!req.storeIsLive,
     preview: !req.storeIsLive,
     preview_required: !req.storeUnlocked,
+  });
+}));
+
+// GET /:slug/og -> tiny payload for social share previews (the edge Worker injects
+// these into the storefront HTML for crawlers, so a shared link shows the STORE's
+// name + logo instead of the generic "Storefront" default). Public, cacheable.
+router.get("/:slug/og", resolveStore, asyncH(async (req, res) => {
+  const enr = req.storeEnrollment;
+  const site = await loadSiteSettings(enr.id);
+  const name = site.store_name || enr.slug;
+  const desc = (site.hero && site.hero.subtitle) || site.about || `Shop ${name} — curated, quality-checked, delivered.`;
+  res.set("Cache-Control", "public, max-age=300");
+  res.json({
+    title: name,
+    description: String(desc).replace(/\s+/g, " ").trim().slice(0, 200),
+    image: site.logo_url || site.favicon_url || null,
+    favicon: site.favicon_url || site.logo_url || null,
   });
 }));
 

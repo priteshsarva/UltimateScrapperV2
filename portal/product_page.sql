@@ -1,0 +1,12 @@
+-- Vendor-toggleable product-page blocks (shipping strip + trust badges, info
+-- accordions, "how it works" steps, prepaid-discount banner). One JSONB blob on
+-- site_settings; the storefront renders only the blocks the vendor enabled.
+-- Shape:
+--   product_page = {
+--     shipping:     { enabled, days },                 -- "SHIPPING DAYS: 4 to 7 days" + 3 trust icons
+--     prepaid:      { enabled, amount },               -- "Flat ₹200 OFF on prepaid orders"
+--     accordions:   { enabled, description, box_policy, return_policy },
+--     how_it_works: { enabled }                        -- 01→04 steps + WhatsApp button (uses store whatsapp)
+--   }
+-- Additive & idempotent.
+alter table site_settings add column if not exists product_page jsonb not null default '{}'::jsonb;

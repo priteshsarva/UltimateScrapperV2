@@ -2,6 +2,37 @@
 // The scraper still WRITES products to SQLite; this only governs the
 // list/config of sources and is what gives admin control + the approval flow.
 import { query } from "./db.js";
+import { dbManager } from "../models/dbManager.js";
+
+// Delete every product this source scraped, from its live category .db AND its
+// archive (<category>_archive.db). Matches on productFetchedFrom LIKE search_key,
+// the same rule the feed/catalogue use. Returns the number of rows removed.
+const runDel = (DB, sql, p = []) => new Promise((res) => DB.run(sql, p, function () { res(this ? this.changes : 0); }));
+// Normalize a key to a bare host/path so it matches productFetchedFrom even when
+// the source stored search_key/base_url as a full URL (protocol + trailing slash),
+// while the scraped rows hold the bare "https://host" with no trailing slash.
+const normKey = (u) => String(u || "").trim().toLowerCase()
+  .replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+
+export async function deleteSourceProducts(id) {
+  const src = await getSource(id);
+  if (!src) { const e = new Error("Source not found"); e.status = 404; throw e; }
+  // Match on search_key AND base_url (normalized), against both productFetchedFrom
+  // and productUrl — so a trailing-slash/protocol quirk can't silently match 0.
+  const keys = [...new Set([normKey(src.search_key), normKey(src.base_url)].filter((k) => k && k.length >= 3))];
+  if (!src.category || !keys.length) return { deleted: 0, keys, category: src.category || null };
+  let deleted = 0;
+  for (const cat of [src.category, `${src.category}_archive`]) {
+    try {
+      const DB = await dbManager.getDb(cat);
+      for (const key of keys) {
+        deleted += await runDel(DB, `DELETE FROM PRODUCTS WHERE productFetchedFrom LIKE ? OR productUrl LIKE ?`, [`%${key}%`, `%${key}%`]);
+      }
+    } catch { /* archive db may not exist — ignore */ }
+  }
+  await query(`update sources set product_count=0 where id=$1`, [id]).catch(() => {});
+  return { deleted, keys, category: src.category };
+}
 
 // Categories are FREE-FORM now (any niche, not just shoes/watches) — but a
 // category is also a SQLite FILENAME (dbManager opens `<category>.db`), so every

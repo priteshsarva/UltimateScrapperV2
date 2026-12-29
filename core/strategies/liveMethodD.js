@@ -30,6 +30,9 @@ export async function scrapeSingleProductMethodD(productUrl, dbName) {
     in_stock: d.in_stock === 1, cover_image: d.cover_image,
   };
   const prod = toProduct(li, d, await catMap(API));
+  // Title AND price are mandatory: if the API gave neither a name nor a positive
+  // price, treat the product as out of stock rather than live.
+  if (!prod.productName || !(Number(prod.productOriginalPrice) > 0)) prod.availability = false;
 
   const DB = await dbManager.getDb(dbName);
   await updateProduct(prod, DB);
