@@ -1,1 +1,12 @@
 SQLITE_CANTOPEN: unable to open database file
+<anonymous_script>:0
+
+
+[Error: SQLITE_CORRUPT: database disk image is malformed
+Emitted 'error' event on Statement instance at:
+] {
+  errno: 11,
+  code: 'SQLITE_CORRUPT'
+}
+
+Node.js v24.19.0
