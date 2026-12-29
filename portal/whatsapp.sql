@@ -192,3 +192,7 @@ create index if not exists idx_wa_campaign_status on wa_campaign(status, id);
 -- Append-only, like stage: a vague message must never erase a signal already given.
 alter table wa_leads add column if not exists signals jsonb not null default '[]'::jsonb;
 create index if not exists idx_wa_leads_signals on wa_leads using gin (signals);
+
+-- The logo a client sent on WhatsApp (public image URL). Kept on the lead so it is there
+-- when their demo store is built; if the store already exists it goes on it straight away.
+alter table wa_leads add column if not exists logo_url text;

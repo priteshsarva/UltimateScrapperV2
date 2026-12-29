@@ -3,7 +3,7 @@
 //   app.use("/internal/wa", waInternalRoutes)   bot -> backend, x-internal-key = WA_INTERNAL_KEY
 //   app.use("/portal/admin/wa", waAdminRoutes)  admin screen: FAQs, pending questions, bot status
 // Schema: portal/whatsapp.sql
-import { Router } from "express";
+import express, { Router } from "express";
 import crypto from "crypto";
 import { query } from "./db.js";
 import { requireAuth, requireAdmin } from "./auth.js";
@@ -11,9 +11,10 @@ import { bestMatch, worthLearning, isStalling, isOneOff, isAutoReply } from "./w
 import { startInvoicePayment } from "./paymentRoutes.js";
 import { converse, draftReply, reengage, openerFor, extraNotes, aiUsage } from "./waGemini.js";
 import { searchCatalogue } from "./catalogueSearch.js";
-import { createDemoStore, expireDemos, liveDemos, DEMO_DAYS } from "./waDemo.js";
+import { createDemoStore, assignDemoPlan, applyLeadChanges, clientLogo, ownerLogo, ownerSet, expireDemos, liveDemos, DEMO_DAYS } from "./waDemo.js";
 import { parseSheet, importRows, nextBatch, markSent, markReplied, stopSilent, newlyQualified, campaignStats, campaignSettings, exportSheet, OPENERS, QUALIFY } from "./waCampaign.js";
 import { saveSettings } from "./settings.js";
+import { askReport } from "./waReport.js";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5174";
 const LANGS = ["en", "hinglish", "hi"];
@@ -290,6 +291,8 @@ waInternalRoutes.post("/reply", async (req, res) => {
          on conflict (phone) do update set lang=excluded.lang, updated_at=now()`, [contact.phone, lang]);
 
       if (!ai.partial) saveLead(phone, jid, ai).catch((e) => console.error("lead", e.message));
+      // New name, city, order number… while their demo is live: put it on the store now.
+      if (!ai.partial) await applyLeadChanges(phone, lead.rows[0], ai.lead).catch((e) => console.error("[wa-demo] details", e.message));
       // The model sometimes answers with "team se confirm karke batata hoon" instead of
       // escalating. That line is never sent: it becomes a silent hand-off to the owner.
       if (!ai.escalate && isStalling(ai.reply)) {
@@ -685,6 +688,28 @@ waInternalRoutes.post("/outbox/:id/done", wrap(async (req, res) => {
 waInternalRoutes.post("/demo/create", wrap(async (req, res) => {
   const d = await createDemoStore(req.body || {});
   res.json({ ...d, days: DEMO_DAYS });
+}));
+// Images come as the raw file (express.json's 100kb limit doesn't apply to them).
+const rawImage = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "8mb" });
+const needImage = (req) => { if (!Buffer.isBuffer(req.body) || !req.body.length) throw Object.assign(new Error("Send a JPG, PNG or WebP image"), { status: 400 }); };
+waInternalRoutes.post("/client-logo", rawImage, wrap(async (req, res) => {
+  needImage(req);
+  const { phone, jid, caption } = req.query;
+  const r = await clientLogo({ phone, jid, caption: String(caption || ""), buffer: req.body });
+  if (r.used) await remember(jid, "client", "[sent their logo image]");
+  res.json(r);
+}));
+waInternalRoutes.post("/owner/logo", rawImage, wrap(async (req, res) => { needImage(req); res.json(await ownerLogo(req.query.target, req.body)); }));
+waInternalRoutes.post("/owner/set", wrap(async (req, res) => res.json(await ownerSet(req.body?.target, req.body?.field, req.body?.value))));
+// Any other owner text: a report if it asks for one, else { text: null }.
+waInternalRoutes.post("/owner/ask", wrap(async (req, res) => res.json({ text: await askReport(req.body?.text) })));
+
+// "plan 98xxxxxxxx Starter [paid]": preview first, applied when the bot sends the token back.
+waInternalRoutes.post("/demo/plan", wrap(async (req, res) => {
+  const d = await assignDemoPlan(req.body || {});
+  if (d.preview || d.paid) return res.json(d);
+  const r = await startInvoicePayment(d.invoice).catch((e) => ({ error: e.message }));
+  res.json({ ...d, pay_url: r.payment_url || null, billing_url: `${APP_URL}/billing` });
 }));
 waInternalRoutes.post("/demo/sweep", wrap(async (req, res) => res.json({ paused: await expireDemos() })));
 waInternalRoutes.get("/demo/live", wrap(async (req, res) => res.json({ demos: await liveDemos() })));

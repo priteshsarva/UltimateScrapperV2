@@ -18,7 +18,9 @@ export async function purgeStorefrontImagesTick() {
   // One blob of every settings row; if an object's key doesn't appear in it, the image
   // is not linked to any store. (The stored value is the full URL, which contains the key.)
   const { rows } = await query(`select coalesce(string_agg(to_jsonb(site_settings)::text, ' '), '') as t from site_settings`);
-  const refs = rows[0]?.t || "";
+  // A logo sent on WhatsApp waits on the lead until their store is built.
+  const leads = await query(`select coalesce(string_agg(logo_url, ' '), '') as t from wa_leads where logo_url is not null`);
+  const refs = `${rows[0]?.t || ""} ${leads.rows[0]?.t || ""}`;
 
   let deleted = 0;
   for (const o of old) {

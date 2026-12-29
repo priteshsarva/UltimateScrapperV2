@@ -18,6 +18,9 @@ import { query } from "./db.js";
 import { generateEnrollmentKey } from "./keys.js";
 import { PRESETS } from "./storefrontPresets.js";
 import { sanitizeCategory } from "./sources.js";
+import { listPlans } from "./plans.js";
+import { putStorefrontImage } from "./storage.js";
+import { generateInvoiceForEnrollment, markInvoicePaid } from "./billing.js";
 
 const PLATFORM_HOST = (process.env.PLATFORM_HOST || "thekartify.com").toLowerCase().replace(/^\.+|\.+$/g, "");
 export const DEMO_DAYS = Number(process.env.WA_DEMO_DAYS || 7);
@@ -164,6 +167,12 @@ export async function createDemoStore({ phone, name, store_name, sells, whatsapp
       where right(phone,10) = $1`,
     [digits(phone).slice(-10), enr.id, slug, expiresAt, userId]);
 
+  // What they gave us before the store existed: their logo, email and social links.
+  // (.catch: a store without its logo beats no store)
+  const known = (await query(`select logo_url, email, socials from wa_leads where right(phone,10)=$1 order by updated_at desc limit 1`,
+    [digits(phone).slice(-10)]).catch((e) => { console.error("[wa-demo] lead details", e.message); return { rows: [] }; })).rows[0];
+  if (known) await applyDetails(enr.id, { logo_url: logo_url ? "" : known.logo_url, email: known.email, ...socialLinks(known.socials) });
+
   return { url: demoUrl(slug), slug, expires_at: expiresAt, enrollment_id: enr.id, user_id: userId,
            sources: attached, their_suppliers: theirs, pending_suppliers: missing, reused: false };
 }
@@ -181,6 +190,200 @@ export async function expireDemos() {
       returning e.id, e.slug, l.phone`);
   if (rows.length) console.log(`[wa-demo] paused ${rows.length} expired demo store(s)`);
   return rows;
+}
+
+// "insta @shoehub" / a pasted link -> the links the storefront footer uses.
+export function socialLinks(text) {
+  const t = String(text || ""), out = {};
+  const ig = t.match(/instagram\.com\/([a-z0-9_.]+)/i) || t.match(/(?:^|[\s:,])@([a-z0-9_.]{2,30})/i);
+  const fb = t.match(/(?:facebook|fb)\.com\/([a-z0-9_.\-]+)/i);
+  if (ig) out.instagram = `https://instagram.com/${ig[1].replace(/\.+$/, "")}`;
+  if (fb) out.facebook = `https://facebook.com/${fb[1]}`;
+  return out;
+}
+
+// Put details on a store. Blank or invalid values are skipped, so nothing is ever wiped.
+// -> the names of the fields that were written
+export async function applyDetails(enrollmentId, d) {
+  const clean = {
+    store_name: String(d.store_name || "").trim().slice(0, 60),
+    whatsapp: /^\d{10,13}$/.test(digits(d.whatsapp)) ? canonMobile(d.whatsapp) : "",
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(d.email || "").trim()) ? String(d.email).trim().slice(0, 120) : "",
+    logo_url: String(d.logo_url || "").trim(),
+    city: String(d.city || "").trim().slice(0, 60),
+    instagram: d.instagram || "", facebook: d.facebook || "",
+  };
+  const done = Object.keys(clean).filter((k) => clean[k]);
+  if (!done.length) return [];
+  const pick = (...ks) => JSON.stringify(Object.fromEntries(ks.filter((k) => clean[k]).map((k) => [k, clean[k]])));
+  const r = await query(
+    `update site_settings set store_name=coalesce(nullif($2,''),store_name), whatsapp=coalesce(nullif($3,''),whatsapp),
+            email=coalesce(nullif($4,''),email), logo_url=coalesce(nullif($5,''),logo_url),
+            address=coalesce(address,'{}'::jsonb) || $6::jsonb, social_urls=coalesce(social_urls,'{}'::jsonb) || $7::jsonb, updated_at=now()
+      where enrollment_id=$1`,
+    [enrollmentId, clean.store_name, clean.whatsapp, clean.email, clean.logo_url, pick("city"), pick("instagram", "facebook")]);
+  return r.rowCount ? done : [];
+}
+
+// A client changes details in chat after their demo is live ("naam Shoe Palace kar do").
+// Only what is NEW in this message is written, so a value they edited in the portal isn't
+// overwritten every time the assistant repeats back what it knows. Demo stores only: once
+// they are on a plan, the portal (or the owner) changes it. Their UPI id is never applied
+// from chat — it decides where shoppers' money goes.
+export async function applyLeadChanges(phone, before, after) {
+  const changed = (k) => { const n = String(after?.[k] || "").trim(); return n && n !== String(before?.[k] || "").trim() ? n : ""; };
+  const d = { store_name: changed("store_name"), city: changed("city"), whatsapp: changed("whatsapp_for_orders"),
+              email: changed("email"), ...socialLinks(changed("socials")) };
+  if (!Object.values(d).some(Boolean)) return [];
+  const demo = await openDemo(phone);
+  return demo ? applyDetails(demo.id, d) : [];
+}
+const openDemo = async (phone) => (await query(
+  `select e.id, e.slug from wa_leads l join enrollments e on e.id=l.demo_enrollment_id
+    where right(l.phone,10)=$1 and e.plan_id is null and e.status in ('active','paused') limit 1`, [digits(phone).slice(-10)])).rows[0];
+
+// An image from a client: their logo, or something else (a product photo, a payment slip)?
+// It's the logo when they are getting a demo AND either wrote "logo" with it or we just asked.
+// -> { used:false } means "not a logo", and the bot hands the image to the owner as before.
+const LOGO = /\blogo\b|लोगो/i;
+export async function clientLogo({ phone, jid, caption = "", buffer }) {
+  const last10 = digits(phone).slice(-10);
+  if (last10.length < 10 || !jid || /\?|kitn|price|available/i.test(caption)) return { used: false };
+  const lead = (await query(
+    `select phone from wa_leads where right(phone,10)=$1
+        and (demo_enrollment_id is not null or stage in ('demo_offered','demo_yes','details','ready')) limit 1`, [last10])).rows[0];
+  if (!lead) return { used: false };
+  if (!LOGO.test(caption)) {
+    const asked = (await query(
+      `select text from wa_messages where jid=$1 and role='us' and created_at > now() - interval '20 hours' order by id desc limit 2`, [jid])).rows;
+    if (!asked.some((m) => LOGO.test(m.text))) return { used: false };
+  }
+  const { url } = await putStorefrontImage(buffer);
+  await query(`update wa_leads set logo_url=$2, updated_at=now() where phone=$1`, [lead.phone, url]);
+  const demo = await openDemo(phone);
+  if (demo) await applyDetails(demo.id, { logo_url: url });
+  return { used: true, store_url: demo ? demoUrl(demo.slug) : null };
+}
+
+// The owner names a store by its slug or its owner's mobile. A mobile with several stores
+// means the WhatsApp demo if there is one, otherwise we ask rather than guess.
+export async function findStore(target) {
+  const t = String(target || "").trim().toLowerCase(), d = digits(t);
+  const byPhone = d.length >= 10 && !/[a-z]/.test(t);
+  const found = (await query(
+    `select e.id, e.slug, e.status, e.expiry_date, s.store_name, p.name as plan_name, l.demo_expires_at,
+            u.name as owner_name, u.email as owner_email, u.mobile as owner_mobile
+       from enrollments e join users u on u.id=e.user_id
+       left join site_settings s on s.enrollment_id=e.id
+       left join plans p on p.id=e.plan_id
+       left join wa_leads l on l.demo_enrollment_id=e.id
+      where e.type='hosted' and e.status <> 'rejected' and ${byPhone
+        ? "right(regexp_replace(coalesce(u.mobile,''), '[^0-9]', '', 'g'), 10) = $1" : "e.slug = $1"}`, [byPhone ? d.slice(-10) : t])).rows;
+  if (!found.length) throw fail(404, `No store found for ${target}`);
+  const demos = found.filter((s) => s.demo_expires_at);
+  if (found.length > 1 && demos.length !== 1)
+    throw fail(409, `That number has ${found.length} stores. Use the store's name instead: ${found.map((s) => s.slug).join(", ")}`);
+  return found.length > 1 ? demos[0] : found[0];
+}
+
+// Owner: "logo shoe-hub" with an image, and "set shoe-hub city Surat". Works on any store.
+export async function ownerLogo(target, buffer) {
+  const s = await findStore(target);
+  const { url } = await putStorefrontImage(buffer);
+  await applyDetails(s.id, { logo_url: url });
+  await audit("Changed store logo", s.slug, { url });
+  return { slug: s.slug, url: demoUrl(s.slug) };
+}
+const SET_FIELDS = { name: "store_name", city: "city", whatsapp: "whatsapp", email: "email", instagram: "instagram", facebook: "facebook" };
+export async function ownerSet(target, field, value) {
+  const key = SET_FIELDS[String(field || "").toLowerCase()];
+  if (!key) throw fail(400, `I can set: ${Object.keys(SET_FIELDS).join(", ")}`);
+  const s = await findStore(target);
+  const v = String(value || "").trim();
+  const link = key === "instagram" ? socialLinks(/instagram\.com|^@/i.test(v) ? v : "@" + v)
+    : key === "facebook" ? socialLinks(/(facebook|fb)\.com/i.test(v) ? v : "facebook.com/" + v) : { [key]: v };
+  if (!(await applyDetails(s.id, link)).length) throw fail(400, `"${v}" doesn't look like a valid ${field}`);
+  await audit(`Changed store ${field}`, s.slug, link);
+  return { slug: s.slug, url: demoUrl(s.slug), value: link[key] };
+}
+const audit = (action, target, meta) => query(
+  `insert into audit_log (actor, action, target, meta) values ('Owner (WhatsApp)', $1, $2, $3)`, [action, target, JSON.stringify(meta)])
+  .catch((e) => console.error("[wa-demo] audit", e.message));
+
+// Exact name wins, otherwise a part of the name — but only if it fits ONE plan.
+export function matchPlan(plans, text) {
+  const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const want = norm(text);
+  if (!want) return null;
+  const exact = plans.filter((p) => norm(p.name) === want);
+  const hits = exact.length ? exact : plans.filter((p) => norm(p.name).includes(want));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const planAmount = (p) => Number(p.discount_price != null && p.discount_price !== "" ? p.discount_price : p.price);
+
+// Owner's "plan 98xxxxxxxx Starter [paid]": put a plan on that number's demo store.
+// Without `expect` this only previews. The preview's token comes back as `expect`, so what
+// gets applied is exactly the store, plan, amount and paid/unpaid the owner confirmed.
+//
+// The first period starts when the demo ends (free days are kept), and an unpaid invoice is
+// due that same day: the store stays live until then, and billingTick expires it afterwards.
+// NOT the portal's approve route: that sets 'approved', which takes a live store offline.
+export async function assignDemoPlan({ phone, plan: planText, paid = false, expect }) {
+  const last10 = digits(phone).slice(-10);
+  if (last10.length < 10) throw fail(400, "a 10-digit mobile is needed");
+
+  const plans = (await listPlans({ activeOnly: true })).filter((p) => !p.show_on_search && p.kind !== "wholesale");
+  const plan = matchPlan(plans, planText);
+  if (!plan) throw fail(400, `No single plan matches "${String(planText || "").trim()}". Plans: ` +
+    (plans.map((p) => `${p.name} (₹${planAmount(p)})`).join(", ") || "none active"));
+
+  const stores = (await query(
+    `select e.id, e.slug, e.status, e.plan_id, p.name as plan_name, l.demo_expires_at is not null as is_demo,
+            greatest(now(), coalesce(l.demo_expires_at, e.created_at + $2 * interval '1 day')) as starts_at
+       from enrollments e
+       join users u on u.id = e.user_id
+       left join plans p on p.id = e.plan_id
+       left join wa_leads l on l.demo_enrollment_id = e.id
+      where e.type = 'hosted' and e.status in ('active','paused')
+        and right(regexp_replace(coalesce(u.mobile,''), '[^0-9]', '', 'g'), 10) = $1`, [last10, DEMO_DAYS])).rows;
+  const open = stores.filter((s) => !s.plan_id);
+  const demos = open.filter((s) => s.is_demo);
+  const pick = demos.length ? demos : open;
+  if (!pick.length) throw fail(404, stores.length
+    ? `${stores[0].slug} is already on ${stores[0].plan_name}. Change it in the portal`
+    : `No demo store found for ${last10}`);
+  if (pick.length > 1) throw fail(409, `That number has ${pick.length} stores without a plan (${pick.map((s) => s.slug).join(", ")}). Use the portal`);
+
+  const store = pick[0];
+  const amount = planAmount(plan);
+  paid = !!paid || amount <= 0;   // nothing to collect on a free plan
+  const token = [store.id, plan.id, amount, paid].join(":");
+  const out = { url: demoUrl(store.slug), slug: store.slug, status: store.status, plan: plan.name, amount, paid,
+                starts_at: store.starts_at, token };
+  if (!expect) return { ...out, preview: true };
+  if (expect !== token) throw fail(409, "The store or plan changed since you were asked. Send the plan command again");
+
+  // `plan_id is null` in the update is the lock: a double confirm can't bill twice.
+  const set = await query(`update enrollments set plan_id=$2 where id=$1 and plan_id is null`, [store.id, plan.id]);
+  if (!set.rowCount) throw fail(409, `${store.slug} already has a plan`);
+  let invoice;
+  try {
+    invoice = await generateInvoiceForEnrollment(store.id, { periodStart: store.starts_at });
+    if (!invoice) throw new Error("Could not create the invoice");
+  } catch (e) {
+    await query(`update enrollments set plan_id=null where id=$1`, [store.id]);
+    throw e;
+  }
+  if (paid) invoice = await markInvoicePaid(invoice.id);
+  // it's their shop now, not a 7-day demo
+  await query(`update site_settings set announcement='' where enrollment_id=$1 and announcement like 'Demo store %'`, [store.id]);
+  await query(`insert into audit_log (actor, action, target, meta) values ('Owner (WhatsApp)', $1, $2, $3)`,
+    [paid ? "Assigned plan + marked paid" : "Assigned plan + issued invoice", store.slug,
+     JSON.stringify({ plan: plan.name, amount, invoice_no: invoice.invoice_no })])
+    .catch((e) => console.error("[wa-demo] audit", e.message));
+  return { ...out, invoice };
 }
 
 // For the owner's report: demos still running, and how long each has left.
@@ -206,5 +409,15 @@ if (import.meta.url === (await import("url")).pathToFileURL(process.argv[1] || "
   assert.equal(sameHost("shoemartt.in", "shoemartt.com"), false);      // different TLD, different shop
   assert.equal(sameHost("myshoemartt.in", "shoemartt.in"), false);     // not a subdomain, just a suffix
   assert.equal(sameHost("", "shoemartt.in"), false);
+  assert.deepEqual(socialLinks("insta @shoe.hub_01"), { instagram: "https://instagram.com/shoe.hub_01" });
+  assert.deepEqual(socialLinks("https://www.facebook.com/shoehub, https://instagram.com/shoehub?x=1"),
+    { instagram: "https://instagram.com/shoehub", facebook: "https://facebook.com/shoehub" });
+  assert.deepEqual(socialLinks("me@gmail.com"), {});                   // an email is not a handle
+  // the wrong plan here is the wrong bill
+  const plans = [{ name: "Starter" }, { name: "Starter Plus" }, { name: "Pro Yearly" }];
+  assert.equal(matchPlan(plans, " starter ").name, "Starter");         // exact beats partial
+  assert.equal(matchPlan(plans, "yearly").name, "Pro Yearly");
+  assert.equal(matchPlan(plans, "start"), null);                       // fits two: never guess
+  assert.equal(matchPlan(plans, ""), null);
   console.log("waDemo ok");
 }
