@@ -31,6 +31,7 @@ import { CLIENT_CONFIGS } from './config/clients.js';
 
 import { executeScraper } from './core/scraperManager.js'
 import authRoutes from "./portal/authRoutes.js";
+import { adminActsAsStoreOwner } from "./portal/auth.js";
 import enrollmentRoutes from "./portal/enrollmentRoutes.js";
 import adminRoutes from "./portal/adminRoutes.js";
 import sourceRoutes from "./portal/sourceRoutes.js";
@@ -202,6 +203,9 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization", "X-Store-Host", "x-enrollment-key", "x-site-domain", "X-Preview-Token", "x-device-id"]
 }));
 
+// Admin can manage ANY hosted store (incl. ones transferred to a client). Must stay
+// above every /portal router that takes a store id.
+app.use("/portal/hosted-sites/:siteId", adminActsAsStoreOwner);
 app.use("/internal/wa", waInternalRoutes);                // WhatsApp bot -> backend (x-internal-key)
 app.use("/portal/admin/wa", waAdminRoutes);               // admin: bot FAQs, questions, status
 app.use("/portal/scrape-requests", scrapeRequestRoutes);

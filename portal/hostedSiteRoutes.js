@@ -192,9 +192,11 @@ clientRouter.get("/hosted-sites", asyncH(async (req, res) => {
        from enrollments e
        left join site_settings s on s.enrollment_id = e.id
        left join plans p on p.id = e.plan_id
-      where e.user_id=$1 and e.type='hosted'
+      where (e.user_id=$1 or e.id=$2) and e.type='hosted'
       order by e.created_at desc`,
-    [req.user.sub]
+    // ?site=<id> — admin only: also return that store (any owner) so the admin
+    // Storefronts screen can open its full editor.
+    [req.user.sub, req.user.role === "admin" && /^[0-9a-f-]{36}$/i.test(String(req.query.site || "")) ? req.query.site : null]
   );
   // Attach the copy-paste DNS records for any unverified custom domain.
   for (const r of rows) {
