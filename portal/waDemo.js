@@ -32,6 +32,46 @@ const canonMobile = (m) => { const d = digits(m); return d.length === 10 ? "91" 
 const slugify = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
   .replace(/^-+|-+$/g, "").slice(0, 40) || "store";
 
+// The storefront's full-page designs (site/src/pages/store/StoreHome.jsx) and what each is for.
+export const LAYOUTS = {
+  original: "a mix of categories", atelier: "clothes and fashion", velocity: "sports shoes", drip: "sneakers and streetwear",
+  chrono: "watches", carry: "bags and travel", haven: "furniture and home", redline: "car parts and gadgets",
+};
+// The design that suits what they sell. Nothing clear, or several things: null (the standard home).
+export function layoutFor(sells) {
+  const t = String(sells || "").toLowerCase();
+  const hits = [[/watch|ghadi/, "chrono"], [/sneaker|streetwear/, "drip"], [/shoe|footwear|juta|joot/, "velocity"], [/\bbags?\b|purse|luggage/, "carry"],
+    [/cloth|kapd|kapad|shirt|jersey|jeans|kurt|saree|dress|garment|fashion/, "atelier"], [/furnitur|decor/, "haven"], [/\bcar\b|gadget|automotive/, "redline"]]
+    .filter(([re]) => re.test(t)).map(([, id]) => id);
+  if (hits.length === 2 && hits.includes("drip") && hits.includes("velocity")) return "drip";   // "sneaker shoes"
+  return hits.length === 1 ? hits[0] : null;
+}
+// Hand-built designs are applied as { sections: [], preset: id }, the same way the portal does it.
+async function applyLayout(enrollmentId, id) {
+  await query(`update site_settings set preset=$2, sections='[]'::jsonb, updated_at=now() where enrollment_id=$1`, [enrollmentId, id]);
+}
+// A client's demo, for the assistant: what it looks like now and what it still needs.
+export async function demoStatus(phone) {
+  const demo = await openDemo(phone);
+  if (!demo) return null;
+  const s = (await query(
+    `select s.preset, s.logo_url, s.address->>'city' as city, l.whatsapp_for_orders from site_settings s
+       join wa_leads l on l.demo_enrollment_id=s.enrollment_id where s.enrollment_id=$1 limit 1`, [demo.id])).rows[0] || {};
+  return { url: demoUrl(demo.slug), layout: LAYOUTS[s.preset] ? s.preset : "standard",
+           missing: [!s.logo_url && "logo", !s.city && "city", !s.whatsapp_for_orders && "WhatsApp number for orders"].filter(Boolean) };
+}
+// Preview links on their OWN store: ?preset= shows a design without saving it.
+export const layoutLinks = (url, sells, current) =>
+  [...new Set([layoutFor(sells), "atelier", "drip", "original", "velocity"])].filter((id) => id && id !== current).slice(0, 3)
+    .map((id) => ({ id, url: `${url}?preset=${id}&palette=default` }));
+// They picked one (or said "you pick"). -> { url } once it is really on the store, else null.
+export async function setDemoLayout(phone, id) {
+  const demo = LAYOUTS[id] ? await openDemo(phone) : null;
+  if (!demo) return null;
+  await applyLayout(demo.id, id);
+  return { url: demoUrl(demo.slug) };
+}
+
 async function uniqueSlug(base) {
   let slug = base, n = 1;
   while ((await query(`select 1 from enrollments where slug=$1`, [slug])).rowCount) slug = `${base}-${++n}`;
@@ -158,6 +198,9 @@ export async function createDemoStore({ phone, name, store_name, sells, whatsapp
      JSON.stringify(city ? { city: String(city).slice(0, 60) } : {}),
      `Demo store — ${DEMO_DAYS} din ke liye. Apna banane ke liye account verify karke plan lijiye.`,
      JSON.stringify(PRESETS.commerce?.sections || [])]);
+
+  const layout = layoutFor(sells);
+  if (layout) await applyLayout(enr.id, layout);
 
   const { attached, theirs, missing } = await attachSources(enr.id, { supplierLinks: supplier_links, userId, sells });
 
@@ -294,12 +337,18 @@ export async function ownerLogo(target, buffer) {
   await audit("Changed store logo", s.slug, { url });
   return { slug: s.slug, url: demoUrl(s.slug) };
 }
-const SET_FIELDS = { name: "store_name", city: "city", whatsapp: "whatsapp", email: "email", instagram: "instagram", facebook: "facebook" };
+const SET_FIELDS = { name: "store_name", city: "city", whatsapp: "whatsapp", email: "email", instagram: "instagram", facebook: "facebook", layout: "layout" };
 export async function ownerSet(target, field, value) {
   const key = SET_FIELDS[String(field || "").toLowerCase()];
   if (!key) throw fail(400, `I can set: ${Object.keys(SET_FIELDS).join(", ")}`);
   const s = await findStore(target);
   const v = String(value || "").trim();
+  if (key === "layout") {
+    if (!LAYOUTS[v.toLowerCase()]) throw fail(400, `Layouts: ${Object.entries(LAYOUTS).map(([k, x]) => `${k} (${x})`).join(", ")}`);
+    await applyLayout(s.id, v.toLowerCase());
+    await audit("Changed store layout", s.slug, { layout: v.toLowerCase() });
+    return { slug: s.slug, url: demoUrl(s.slug), value: v.toLowerCase() };
+  }
   const link = key === "instagram" ? socialLinks(/instagram\.com|^@/i.test(v) ? v : "@" + v)
     : key === "facebook" ? socialLinks(/(facebook|fb)\.com/i.test(v) ? v : "facebook.com/" + v) : { [key]: v };
   if (!(await applyDetails(s.id, link)).length) throw fail(400, `"${v}" doesn't look like a valid ${field}`);
@@ -413,6 +462,8 @@ if (import.meta.url === (await import("url")).pathToFileURL(process.argv[1] || "
   assert.deepEqual(socialLinks("https://www.facebook.com/shoehub, https://instagram.com/shoehub?x=1"),
     { instagram: "https://instagram.com/shoehub", facebook: "https://facebook.com/shoehub" });
   assert.deepEqual(socialLinks("me@gmail.com"), {});                   // an email is not a handle
+  assert.equal(layoutFor("Jerseys"), "atelier"); assert.equal(layoutFor("watches"), "chrono");
+  assert.equal(layoutFor("sneakers, shoes"), "drip"); assert.equal(layoutFor("shoes and watches"), null); assert.equal(layoutFor(""), null);
   // the wrong plan here is the wrong bill
   const plans = [{ name: "Starter" }, { name: "Starter Plus" }, { name: "Pro Yearly" }];
   assert.equal(matchPlan(plans, " starter ").name, "Starter");         // exact beats partial

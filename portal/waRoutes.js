@@ -9,12 +9,12 @@ import { query } from "./db.js";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { bestMatch, worthLearning, isStalling, isOneOff, isAutoReply } from "./waMatch.js";
 import { startInvoicePayment } from "./paymentRoutes.js";
-import { converse, draftReply, reengage, openerFor, extraNotes, aiUsage } from "./waGemini.js";
+import { converse, ownerChat, draftReply, reengage, openerFor, extraNotes, aiUsage } from "./waGemini.js";
 import { searchCatalogue } from "./catalogueSearch.js";
-import { createDemoStore, assignDemoPlan, applyLeadChanges, clientLogo, ownerLogo, ownerSet, expireDemos, liveDemos, DEMO_DAYS } from "./waDemo.js";
+import { createDemoStore, assignDemoPlan, applyLeadChanges, clientLogo, ownerLogo, ownerSet, demoStatus, layoutLinks, setDemoLayout, LAYOUTS, expireDemos, liveDemos, DEMO_DAYS } from "./waDemo.js";
 import { parseSheet, importRows, nextBatch, markSent, markReplied, stopSilent, newlyQualified, campaignStats, campaignSettings, exportSheet, OPENERS, QUALIFY } from "./waCampaign.js";
 import { saveSettings } from "./settings.js";
-import { askReport } from "./waReport.js";
+import { askReport, isQuickReport, isAction } from "./waReport.js";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5174";
 const LANGS = ["en", "hinglish", "hi"];
@@ -37,6 +37,23 @@ const NOT_FOUND_LINE = {
   en: "Can't see that in stock right now — have a look at the full range here",
   hinglish: "Yeh abhi stock me nahi dikh raha — poora collection yahan dekh lijiye",
   hi: "यह अभी स्टॉक में नहीं दिख रहा — पूरा कलेक्शन यहाँ देखिए",
+};
+// Goes under the link of a store we just built: how to get in, and the first thing it needs.
+const HOW_TO_LOGIN = {
+  en: "To change anything, log in at " + APP_URL + " with this same number and an OTP, no password needed.",
+  hinglish: "Kuch bhi badalna ho toh " + APP_URL + " pe isi number se OTP daal ke login kar lena, password nahi lagta.",
+  hi: "कुछ भी बदलना हो तो " + APP_URL + " पर इसी नंबर से OTP डालकर लॉगिन कर लेना, पासवर्ड नहीं लगता।",
+};
+const SEND_LOGO = {
+  en: "Send your logo here and I'll put it on.",
+  hinglish: "Apna logo yahin bhej do, main laga deta hoon.",
+  hi: "अपना लोगो यहीं भेज दो, मैं लगा देता हूँ।",
+};
+// Asked for a design we couldn't put on (no demo running): never leave a promise standing.
+const LAYOUT_IN_PORTAL = {
+  en: "You can change the design yourself, it takes a minute: Homepage layout here",
+  hinglish: "Design aap khud ek minute me badal sakte ho, yahan Homepage layout me",
+  hi: "डिज़ाइन आप खुद एक मिनट में बदल सकते हो, यहाँ Homepage layout में",
 };
 const digits = (p) => String(p || "").replace(/\D/g, "");
 // What the bot escalates for a voice note / image with no caption: "[voice note]".
@@ -244,7 +261,7 @@ waInternalRoutes.post("/reply", async (req, res) => {
     if (!jid || !text) return res.status(400).json({ error: "jid and text required" });
     await remember(jid, "client", text);
 
-    const [history, faqs, contact, lead] = await Promise.all([
+    const [history, faqs, contact, lead, demo] = await Promise.all([
       // Only today's thread: a conversation from days ago is a different conversation,
       // and dragging its tone (or the old menu bot's) into a fresh chat reads badly.
       query(`select role, text from (
@@ -265,6 +282,7 @@ waInternalRoutes.post("/reply", async (req, res) => {
       // What we already learned about them, from earlier days too: the history above is only
       // today's few messages, so without this the model re-asks and re-scores from scratch.
       query(`select ${LEAD_FIELDS.join(", ")}, score, stage, signals from wa_leads where phone=$1`, [digits(phone)]),
+      demoStatus(phone).catch((e) => { console.error("[wa-demo] status", e.message); return null; }),
     ]);
     const LEARNED = "[learned from an earlier chat, NOT the owner's words — the guide wins] ";
     const savedFaqs = faqs.rows.map((f) => f.source === "owner" ? f : {
@@ -276,6 +294,7 @@ waInternalRoutes.post("/reply", async (req, res) => {
       history: history.rows.slice(0, -1),   // the newest row is this same message
       faqs: savedFaqs, contact,
       lead: lead.rows[0],                     // undefined for someone new
+      demo,
     });
 
     // Gemini answered. An escalation now comes back with an EMPTY reply on purpose (the
@@ -333,11 +352,28 @@ waInternalRoutes.post("/reply", async (req, res) => {
           supplier_links: ai.lead?.supplier_links,
         }).catch((e) => { console.error("[wa-demo]", e.message); return null; });
         if (d) reply += `\n${d.url}`;
+        if (d && !d.reused) {
+          const has = await demoStatus(phone).catch(() => null);
+          reply += `\n\n${HOW_TO_LOGIN[lang] || HOW_TO_LOGIN.hinglish}`;
+          if (has?.missing.includes("logo")) reply += `\n\n${SEND_LOGO[lang] || SEND_LOGO.hinglish}`;
+        }
         else reply += `\n${APP_URL}`;   // couldn't build it — never leave them with nothing
         // They named a wholesaler we don't crawl yet. Say so rather than let them open the
         // store and wonder where their supplier's goods are — it's now queued for the owner.
         if (d?.pending_suppliers?.length) {
           reply += `\n\n${(SUPPLIER_PENDING[lang] || SUPPLIER_PENDING.hinglish)(d.pending_suppliers.join(", "))}`;
+        }
+      }
+      if (ai.action === "show_layouts" || ai.action === "set_layout") {
+        reply = reply.replace(/https?:\/\/\S+/g, "").trim();   // the real links go on below
+        const id = String(ai.layout || "").toLowerCase().trim();
+        // An unknown design name falls back to showing them, never to a false "laga diya".
+        if (demo && (ai.action === "show_layouts" || !LAYOUTS[id])) {
+          reply += "\n" + layoutLinks(demo.url, ai.lead?.sells || lead.rows[0]?.sells, demo.layout)
+            .map((l) => `\n${l.id[0].toUpperCase() + l.id.slice(1)}: ${l.url}`).join("");
+        } else {
+          const done = await setDemoLayout(phone, id).catch((e) => { console.error("[wa-demo] layout", e.message); return null; });
+          reply = done ? `${reply}\n${done.url}` : `${LAYOUT_IN_PORTAL[lang] || LAYOUT_IN_PORTAL.hinglish} 👉 ${APP_URL}`;
         }
       }
       if (ai.action === "pay_link" && contact.invoices?.length) {
@@ -701,8 +737,36 @@ waInternalRoutes.post("/client-logo", rawImage, wrap(async (req, res) => {
 }));
 waInternalRoutes.post("/owner/logo", rawImage, wrap(async (req, res) => { needImage(req); res.json(await ownerLogo(req.query.target, req.body)); }));
 waInternalRoutes.post("/owner/set", wrap(async (req, res) => res.json(await ownerSet(req.body?.target, req.body?.field, req.body?.value))));
-// Any other owner text: a report if it asks for one, else { text: null }.
-waInternalRoutes.post("/owner/ask", wrap(async (req, res) => res.json({ text: await askReport(req.body?.text) })));
+// Any other owner text. A plain report request is answered at once; everything else goes to the
+// assistant, which replies and/or names one command. Reports run here; a command that changes
+// something goes back to the bot, which asks the owner to confirm. Both null = AI unavailable.
+waInternalRoutes.post("/owner/ask", wrap(async (req, res) => {
+  const text = String(req.body?.text || "").trim().slice(0, 1000);
+  const report = isQuickReport(text) ? await askReport(text) : null;
+  if (report || !text) return res.json({ text: report, command: null });
+  const list = (sql) => query(sql).then((r) => r.rows).catch(() => []);
+  const [today, month, waiting, leads, plans] = await Promise.all([
+    askReport("stats today"), askReport("stats month"),
+    list(`select id, name, phone, text from wa_questions where status='pending' order by id desc limit 10`),
+    list(`select phone, name, store_name, sells, stage, score, demo_slug from wa_leads order by updated_at desc limit 15`),
+    list(`select name, coalesce(discount_price, price) as price from plans where active and not show_on_search and kind <> 'wholesale' order by sort_order`),
+  ]);
+  const clip = (v, n) => String(v || "").replace(/\s+/g, " ").slice(0, n);
+  const facts = [today, month,
+    "Client questions waiting: " + (waiting.map((q) => `#${q.id} ${clip(q.name, 30) || q.phone}: "${clip(q.text, 120)}"`).join(" | ") || "none"),
+    "Latest leads: " + (leads.map((l) => [clip(l.name, 30) || "no name", l.phone, l.store_name && `store "${clip(l.store_name, 40)}"`, l.demo_slug && `demo ${l.demo_slug}`, clip(l.sells, 40), l.stage, l.score].filter(Boolean).join(", ")).join(" | ") || "none"),
+    "Plans: " + (plans.map((p) => `${p.name} ₹${p.price}`).join(", ") || "none")].join("\n\n");
+  const ai = await ownerChat({ text, facts, history: Array.isArray(req.body?.history) ? req.body.history : [] });
+  // AI down: a longer question about figures still gets its report, a request to do something doesn't.
+  if (!ai) return res.json({ text: isAction(text) ? null : await askReport(text), command: null });
+  // Only its report commands: "demo 98… Shop" also contains a report word and must not become one.
+  if (/^(stats|numbers|clients|stores|payments|pending|orders|analytics|store)\b/i.test(ai.command)) {
+    const r = await askReport(ai.command);
+    if (r) return res.json({ text: r, command: null });
+  }
+  // It named a command we don't have: its "reply" would claim something that won't happen.
+  res.json({ text: ai.dropped ? null : ai.reply || null, command: ai.command || null });
+}));
 
 // "plan 98xxxxxxxx Starter [paid]": preview first, applied when the bot sends the token back.
 waInternalRoutes.post("/demo/plan", wrap(async (req, res) => {

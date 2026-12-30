@@ -28,7 +28,7 @@ Steps 1 and 2 are required; the rest can be filled later.
    their labels and thumbnails, plus featured sub-categories and brands, and any custom links.
    **Press "Save navigation".**
 7. **Homepage layout** — pick a ready design: Original, Atelier (fashion), Velocity (shoes),
-   Chrono (watches), Redline (automotive), Haven (home). **"Preview"** shows it with the real products
+   Chrono (watches), Redline (automotive), Haven (home), Carry (bags), Drip (sneakers). **"Preview"** shows it with the real products
    first; **"Use this layout"** applies it immediately. Tip: add products before choosing.
 8. **Store info** — address, city, state, pincode, and Instagram/Facebook/YouTube/WhatsApp links.
 9. **Policies** — shipping, returns, privacy and terms text, which become the store's policy pages.

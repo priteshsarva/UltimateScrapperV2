@@ -28,6 +28,12 @@ const PERIODS = [
 // answer the owner forgot to quote, and must get the help text, not an order report.
 const ASKING = /\b(how|what'?s?|show|give|get|list|new|naye|nay[ai]|kitn[aeiy]|dikha\w*|bata\w*|total|my|mere|mera)\b/i;
 
+// "site chalu kar de", "store delete kar do": asks for something to be DONE, so never a report.
+const DOING = /\b(kar|karo|kr|kardo|karna|do|de|dedo|daal\w*|dal\w*|laga\w*|bana\w*|bol\w*|bhej\w*|hata\w*|make|create|build|add|put|move|delete|remove|change|update|activate|pause|stop|start|send|tell|cancel|refund)\b/i;
+// Short and plainly a report ("stats", "new clients this week"): answered without the AI.
+export const isQuickReport = (text) => String(text || "").trim().split(/\s+/).length <= 5 && !DOING.test(text);
+export const isAction = (text) => DOING.test(String(text || ""));
+
 export function parseReport(raw) {
   let text = String(raw || "").trim();
   if (!text || text.length > 200) return null;
@@ -243,6 +249,8 @@ if (import.meta.url === (await import("url")).pathToFileURL(process.argv[1] || "
   is("store shoe-hub", "store"); is("store 98765 43210", "store"); is("store shoe-hub week", "store", 7); is("stores today", "stores", 1);
   // an answer meant for a client, sent without quoting: never a report
   for (const t of ["order kal tak dispatch ho jayega aapka", "haan bhai theek hai", "", "bol do kal ho jayega"]) assert.equal(parseReport(t), null, t);
+  for (const t of ["stats", "new clients this week", "store shoe-hub"]) assert.ok(isQuickReport(t), t);
+  for (const t of ["Visionaries naam se site chalu kar de", "store delete kar do", "make a store"]) assert.ok(!isQuickReport(t), t);
   // 29 Dec 01:00 IST is still 28 Dec in UTC: "today" must start at 29 Dec 00:00 IST
   const [a, b] = rangeOf({ days: 1 }, Date.parse("2026-12-28T19:30:00Z"));
   assert.equal(a.toISOString(), "2026-12-28T18:30:00.000Z"); assert.equal(b - a, DAY);
