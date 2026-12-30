@@ -737,6 +737,46 @@ waInternalRoutes.post("/client-logo", rawImage, wrap(async (req, res) => {
 }));
 waInternalRoutes.post("/owner/logo", rawImage, wrap(async (req, res) => { needImage(req); res.json(await ownerLogo(req.query.target, req.body)); }));
 waInternalRoutes.post("/owner/set", wrap(async (req, res) => res.json(await ownerSet(req.body?.target, req.body?.field, req.body?.value))));
+// Everything we have with one number. A person can be stored under their phone id AND a private
+// "@lid" id, so all their ids are read together; the reply goes to the one they last wrote from.
+async function chatWith(phone, extraJids = []) {
+  const last10 = digits(phone).slice(-10);
+  if (last10.length !== 10) return null;
+  const chats = (await query(
+    `select jid, status, opted_out from wa_chats where right(phone,10)=$1 or jid = any($2::text[])
+      order by greatest(last_in_at, last_out_at) desc nulls last`, [last10, [...extraJids, `91${last10}@s.whatsapp.net`]])).rows;
+  const lead = (await query(`select jid, name, store_name from wa_leads where right(phone,10)=$1 limit 1`, [last10])).rows[0];
+  const jids = [...new Set([...chats.map((c) => c.jid), lead?.jid, ...extraJids, `91${last10}@s.whatsapp.net`].filter(Boolean))];
+  const history = (await query(
+    `select jid, role, text from (select id, jid, role, text from wa_messages where jid = any($1) order by id desc limit 12) h order by id`, [jids])).rows;
+  const theirs = history.filter((m) => m.role === "client").at(-1);
+  return { phone: `91${last10}`, jid: theirs?.jid || chats[0]?.jid || jids[0], jids, history, lastFromThem: theirs?.text || "",
+           name: lead?.name || lead?.store_name || "", known: chats.length > 0,
+           optedOut: chats.some((c) => c.opted_out), botOff: chats.some((c) => c.status !== "active") };
+}
+
+// "tell 98xxxxxxxx [what to say]": the next message for any chat, not only one with an open
+// question. Only writes the draft; the bot sends it once the owner confirms.
+waInternalRoutes.post("/owner/message", wrap(async (req, res) => {
+  const { phone, note, raw, previousDraft } = req.body || {};
+  const jids = (Array.isArray(req.body?.jids) ? req.body.jids : []).filter((j) => j && typeof j === "string");
+  const c = await chatWith(phone, jids);
+  if (!c) return res.status(400).json({ error: "Send the 10-digit mobile number" });
+  if (c.optedOut) return res.status(409).json({ error: `+${c.phone} asked us to stop messaging them, so I won't write to them` });
+  const say = String(note || "").trim().slice(0, 1000);
+  if (!say && !c.history.length) return res.status(404).json({ error: `I have no saved conversation with +${c.phone}. Tell me what to write to them` });
+  const lang = (await query(`select lang from wa_contacts where right(phone,10)=$1 limit 1`, [c.phone.slice(-10)])).rows[0]?.lang || "hinglish";
+  const write = () => draftReply({
+    note: say || "Read the conversation and write the next message that carries it forward: answer what they said last. If they agreed to hear or see more, explain it now in one or two plain sentences, don't just send a link. End with one easy question, such as what they sell, or what name they want on a free demo store. They have no store with us, and nothing was done for them, unless the conversation says so.",
+    question: c.lastFromThem || "(they haven't written yet)", lang, history: c.history, previousDraft: previousDraft || undefined });
+  let draft = raw ? say : textOf(await write());
+  if (!draft) { await new Promise((r) => setTimeout(r, 3000)); draft = textOf(await write()); }   // Gemini overload is often seconds long
+  draft ||= say;
+  if (!draft) return res.status(503).json({ error: "The AI is busy right now. Try again in a minute, or tell me what to write" });
+  const open = (await query(`select id from wa_questions where status='pending' and jid = any($1) order by id`, [c.jids])).rows.map((r) => r.id);
+  res.json({ jid: c.jid, phone: c.phone, name: c.name, lastFromThem: c.lastFromThem, draft, known: c.known, botOff: c.botOff, open });
+}));
+
 // Any other owner text. A plain report request is answered at once; everything else goes to the
 // assistant, which replies and/or names one command. Reports run here; a command that changes
 // something goes back to the bot, which asks the owner to confirm. Both null = AI unavailable.
@@ -752,13 +792,33 @@ waInternalRoutes.post("/owner/ask", wrap(async (req, res) => {
     list(`select name, coalesce(discount_price, price) as price from plans where active and not show_on_search and kind <> 'wholesale' order by sort_order`),
   ]);
   const clip = (v, n) => String(v || "").replace(/\s+/g, " ").slice(0, n);
+  // The number they're talking about, in this message or the last one that had any: show that chat.
+  const said = [...(Array.isArray(req.body?.history) ? req.body.history : []).filter((m) => m?.role === "owner").map((m) => m.text), text];
+  const about = said.map((s) => String(s).replace(/(\d)[\s-]+(?=\d)/g, "$1").match(/(?<!\d)(?:91)?([6-9]\d{9})(?!\d)/)?.[1]).filter(Boolean).at(-1);
+  const chat = about ? await chatWith(about).catch(() => null) : null;
   const facts = [today, month,
-    "Client questions waiting: " + (waiting.map((q) => `#${q.id} ${clip(q.name, 30) || q.phone}: "${clip(q.text, 120)}"`).join(" | ") || "none"),
+    chat && `Chat with ${about}${chat.name ? ` (${clip(chat.name, 40)})` : ""}: ` + (chat.history.map((m) => `${m.role === "client" ? "THEM" : "US"}: ${clip(m.text, 200)}`).join(" | ") || "nothing saved"),
+    "Client questions waiting: " + (waiting.map((q) => `#${q.id} ${clip(q.name, 30) || "no name"} (${q.phone}): "${clip(q.text, 120)}"`).join(" | ") || "none"),
     "Latest leads: " + (leads.map((l) => [clip(l.name, 30) || "no name", l.phone, l.store_name && `store "${clip(l.store_name, 40)}"`, l.demo_slug && `demo ${l.demo_slug}`, clip(l.sells, 40), l.stage, l.score].filter(Boolean).join(", ")).join(" | ") || "none"),
-    "Plans: " + (plans.map((p) => `${p.name} ₹${p.price}`).join(", ") || "none")].join("\n\n");
+    "Plans: " + (plans.map((p) => `${p.name} ₹${p.price}`).join(", ") || "none")].filter(Boolean).join("\n\n");
   const ai = await ownerChat({ text, facts, history: Array.isArray(req.body?.history) ? req.body.history : [] });
   // AI down: a longer question about figures still gets its report, a request to do something doesn't.
   if (!ai) return res.json({ text: isAction(text) ? null : await askReport(text), command: null });
+  // "Isko reply karo" sometimes comes back as "on <number>": without a word about switching the
+  // bot, they want a message written (and "tell" shows it first anyway).
+  if (/^on /i.test(ai.command) && !/\b(on|bot|chalu|chaalu|start|enable|activate)\b|चालू|बॉट/i.test(text)) ai.command = ai.command.replace(/^on/i, "tell");
+  // A message to the wrong person can't be taken back. They named someone ("amit ko bol do") but
+  // the AI put another number on it, usually the one we were just talking about: use the named one's.
+  const tell = ai.command.match(/^tell \+?([\d ]{10,15})( .*)?$/i);
+  if (tell) {
+    const l10 = (p) => digits(p).slice(-10);
+    const words = new Set(text.toLowerCase().match(/[\p{L}\p{M}]+/gu) || []);
+    const named = [...new Set([...waiting, ...leads].filter((p) => words.has(String(p.name || "").trim().toLowerCase().split(/\s+/)[0])).map((p) => l10(p.phone)))];
+    if (named.length && !named.includes(l10(tell[1])) && !digits(text).includes(l10(tell[1]))) {
+      if (named.length > 1) return res.json({ text: `Which number? ${named.join(" or ")}`, command: null });
+      ai.command = `tell ${named[0]}${tell[2] || ""}`;
+    }
+  }
   // Only its report commands: "demo 98… Shop" also contains a report word and must not become one.
   if (/^(stats|numbers|clients|stores|payments|pending|orders|analytics|store)\b/i.test(ai.command)) {
     const r = await askReport(ai.command);
