@@ -9,6 +9,7 @@
 // and stops for good on anyone who hasn't replied in CAMPAIGN_STOP_DAYS.
 import XLSX from "xlsx";
 import { query } from "./db.js";
+import { saveSettings } from "./settings.js";
 
 export const OPENERS = [
   "Hello! Main thekartify.com se bol raha hoon. Raw supplier links bhejkar sales lose mat karo — SelloShip aur JD products dete hain, par Kartify aapko wo checkout deta hai jo actually paise collect karta hai. Minutes me apna branded store launch karo automated UPI aur WhatsApp checkout ke saath.",
@@ -33,6 +34,7 @@ export async function campaignSettings() {
     from: n(saved.from, DEFAULTS.from, 0, 23),
     to: n(saved.to, DEFAULTS.to, 1, 24),
     per_day: n(saved.per_day, DEFAULTS.per_day, 1, 500),
+    on_date: saved.on_date || null,   // the day "Resume sending" was pressed (see nextBatch)
   };
 }
 
@@ -85,17 +87,30 @@ export async function importRows(rows, file) {
   for (const r of rows) {
     if (!r.ok) { bad++; continue; }
     const res = await query(
-      `insert into wa_campaign (phone, name, extra, file, row_no)
-       values ($1,$2,$3,$4,$5) on conflict (phone) do nothing returning id`,
+      // 'skipped' = paused: an upload never messages anyone until "Resume sending" is pressed
+      `insert into wa_campaign (phone, name, extra, file, row_no, status)
+       values ($1,$2,$3,$4,$5,'skipped') on conflict (phone) do nothing returning id`,
       [r.phone, r.name, JSON.stringify(r.extra), file || null, r.row_no]);
     if (res.rowCount) added++; else skipped++;
   }
   return { added, skipped, bad, total: rows.length };
 }
 
+const istToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+export async function resumeCampaign() {
+  await saveSettings("wa_campaign", { ...(await campaignSettings()), on_date: istToday() });
+  return (await query(`update wa_campaign set status='pending' where status='skipped' returning id`)).rowCount;
+}
+
+// "Resume sending" is good for that day only. A sheet left half-sent in September went out by
+// itself in December, the moment the bot was back online: anything left over is paused again.
 // The next few numbers to open — only inside the outreach window, and within the daily cap.
 export async function nextBatch() {
   const win = await openingHoursNow();
+  if (win.on_date !== istToday()) {
+    await query(`update wa_campaign set status='skipped' where status='pending'`);
+    return [];
+  }
   if (!win.open) return [];
   const [{ today }] = (await query(
     `select count(*)::int as today from wa_campaign
