@@ -1,0 +1,1597 @@
+{
+  "schema_version": "1.0",
+  "description": "Source category to canonical subcategory mapping based on the categories supplied by the user.",
+  "mapping_notes": [
+    "Original category labels are preserved exactly, including capitalization and URL-encoded variants.",
+    "Rows with identical source and category labels are retained separately when the supplied product counts differ.",
+    "Zero product counts are retained because they were present in the supplied category list.",
+    "Quality, sale, and audience labels are kept distinct from ordinary product types where appropriate.",
+    "Review ambiguous or supplier-specific labels such as UA Quality, Premium Article, Unisex, and Junior Vibes before using them as customer-facing navigation."
+  ],
+  "mappings": [
+    {
+      "source": "jd",
+      "source_category": "AIRPODS",
+      "product_count": 8,
+      "canonical_subcategory": "Gadgets & Electronics"
+    },
+    {
+      "source": "jd",
+      "source_category": "Bagpacks",
+      "product_count": 77,
+      "canonical_subcategory": "Bags & Backpacks"
+    },
+    {
+      "source": "jd",
+      "source_category": "Belt Wallet Combos",
+      "product_count": 8,
+      "canonical_subcategory": "Wallet & Belt Sets"
+    },
+    {
+      "source": "jd",
+      "source_category": "Belts",
+      "product_count": 577,
+      "canonical_subcategory": "Belts"
+    },
+    {
+      "source": "jd",
+      "source_category": "Caps",
+      "product_count": 15,
+      "canonical_subcategory": "Caps"
+    },
+    {
+      "source": "jd",
+      "source_category": "Cargos",
+      "product_count": 17,
+      "canonical_subcategory": "Cargo Pants"
+    },
+    {
+      "source": "jd",
+      "source_category": "Combo/Gift Perfume Set",
+      "product_count": 35,
+      "canonical_subcategory": "Perfume Gift Sets"
+    },
+    {
+      "source": "jd",
+      "source_category": "Couple Watch",
+      "product_count": 87,
+      "canonical_subcategory": "Couple Watches"
+    },
+    {
+      "source": "jd",
+      "source_category": "Denims",
+      "product_count": 261,
+      "canonical_subcategory": "Jeans & Denim"
+    },
+    {
+      "source": "jd",
+      "source_category": "Duffel Bags",
+      "product_count": 15,
+      "canonical_subcategory": "Duffel Bags"
+    },
+    {
+      "source": "jd",
+      "source_category": "EXCLUSIVE GADGETS",
+      "product_count": 3,
+      "canonical_subcategory": "Gadgets & Electronics"
+    },
+    {
+      "source": "jd",
+      "source_category": "Flip Flops/ Slides",
+      "product_count": 153,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "jd",
+      "source_category": "Frames",
+      "product_count": 91,
+      "canonical_subcategory": "Eyewear Frames"
+    },
+    {
+      "source": "jd",
+      "source_category": "Handbags",
+      "product_count": 1122,
+      "canonical_subcategory": "Handbags"
+    },
+    {
+      "source": "jd",
+      "source_category": "Hoodies",
+      "product_count": 184,
+      "canonical_subcategory": "Hoodies"
+    },
+    {
+      "source": "jd",
+      "source_category": "Jackets",
+      "product_count": 423,
+      "canonical_subcategory": "Jackets"
+    },
+    {
+      "source": "jd",
+      "source_category": "Laptop Bags",
+      "product_count": 75,
+      "canonical_subcategory": "Laptop Bags"
+    },
+    {
+      "source": "jd",
+      "source_category": "Loafers/Formal Loafers",
+      "product_count": 204,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "jd",
+      "source_category": "Luxury Perfumes",
+      "product_count": 107,
+      "canonical_subcategory": "Luxury Perfumes"
+    },
+    {
+      "source": "jd",
+      "source_category": "Luxury Shoes",
+      "product_count": 55,
+      "canonical_subcategory": "Luxury Shoes"
+    },
+    {
+      "source": "jd",
+      "source_category": "Luxury Tracksuits",
+      "product_count": 6,
+      "canonical_subcategory": "Tracksuits"
+    },
+    {
+      "source": "jd",
+      "source_category": "Luxury Watch",
+      "product_count": 12,
+      "canonical_subcategory": "Luxury Watches"
+    },
+    {
+      "source": "jd",
+      "source_category": "Men's - Perfumes",
+      "product_count": 150,
+      "canonical_subcategory": "Men's Perfumes"
+    },
+    {
+      "source": "jd",
+      "source_category": "Men's - Sunglasses",
+      "product_count": 2780,
+      "canonical_subcategory": "Men's Sunglasses"
+    },
+    {
+      "source": "jd",
+      "source_category": "Men's Shoes",
+      "product_count": 1680,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "jd",
+      "source_category": "Men's Shorts",
+      "product_count": 72,
+      "canonical_subcategory": "Shorts"
+    },
+    {
+      "source": "jd",
+      "source_category": "MEN'S SLIP-ON",
+      "product_count": 60,
+      "canonical_subcategory": "Men's Slip-Ons"
+    },
+    {
+      "source": "jd",
+      "source_category": "META GLASS",
+      "product_count": 1,
+      "canonical_subcategory": "Gadgets & Electronics"
+    },
+    {
+      "source": "jd",
+      "source_category": "Premium Sunglasses",
+      "product_count": 5,
+      "canonical_subcategory": "Premium Sunglasses"
+    },
+    {
+      "source": "jd",
+      "source_category": "Premium Sweatshirts",
+      "product_count": 632,
+      "canonical_subcategory": "Sweatshirts"
+    },
+    {
+      "source": "jd",
+      "source_category": "Premium Track Suits",
+      "product_count": 311,
+      "canonical_subcategory": "Tracksuits"
+    },
+    {
+      "source": "jd",
+      "source_category": "Sale-Footwear",
+      "product_count": 197,
+      "canonical_subcategory": "Footwear Sale"
+    },
+    {
+      "source": "jd",
+      "source_category": "Sale-Watch",
+      "product_count": 21,
+      "canonical_subcategory": "Watch Sale"
+    },
+    {
+      "source": "jd",
+      "source_category": "Scarfs",
+      "product_count": 38,
+      "canonical_subcategory": "Scarves & Stoles"
+    },
+    {
+      "source": "jd",
+      "source_category": "Shirts",
+      "product_count": 988,
+      "canonical_subcategory": "Shirts"
+    },
+    {
+      "source": "jd",
+      "source_category": "Sling bag",
+      "product_count": 13,
+      "canonical_subcategory": "Sling Bags"
+    },
+    {
+      "source": "jd",
+      "source_category": "Stoles",
+      "product_count": 50,
+      "canonical_subcategory": "Scarves & Stoles"
+    },
+    {
+      "source": "jd",
+      "source_category": "T-Shirts",
+      "product_count": 2746,
+      "canonical_subcategory": "T-Shirts"
+    },
+    {
+      "source": "jd",
+      "source_category": "Track Pants",
+      "product_count": 229,
+      "canonical_subcategory": "Track Pants"
+    },
+    {
+      "source": "jd",
+      "source_category": "Trousers",
+      "product_count": 115,
+      "canonical_subcategory": "Trousers"
+    },
+    {
+      "source": "jd",
+      "source_category": "Uncategorized",
+      "product_count": 3,
+      "canonical_subcategory": "Uncategorized"
+    },
+    {
+      "source": "jd",
+      "source_category": "Wallets",
+      "product_count": 153,
+      "canonical_subcategory": "Wallets"
+    },
+    {
+      "source": "jd",
+      "source_category": "Women's - Perfumes",
+      "product_count": 192,
+      "canonical_subcategory": "Women's Perfumes"
+    },
+    {
+      "source": "jd",
+      "source_category": "Women's - Sunglasses",
+      "product_count": 201,
+      "canonical_subcategory": "Women's Sunglasses"
+    },
+    {
+      "source": "jd",
+      "source_category": "Women's - Watch",
+      "product_count": 699,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "jd",
+      "source_category": "Women's Sandals",
+      "product_count": 6,
+      "canonical_subcategory": "Women's Sandals"
+    },
+    {
+      "source": "jd",
+      "source_category": "Women's Shoes",
+      "product_count": 302,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Accessories",
+      "product_count": 0,
+      "canonical_subcategory": "Accessories"
+    },
+    {
+      "source": "shoes",
+      "source_category": "BAG PACK",
+      "product_count": 0,
+      "canonical_subcategory": "Bags & Backpacks"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Bags",
+      "product_count": 18,
+      "canonical_subcategory": "Bags & Backpacks"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Belts",
+      "product_count": 0,
+      "canonical_subcategory": "Belts"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Biggest sale 2025",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Birkenstock slide",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Bottle",
+      "product_count": 0,
+      "canonical_subcategory": "Drinkware & Bottles"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Bumper Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Cap",
+      "product_count": 0,
+      "canonical_subcategory": "Caps"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Casual Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Casual Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "CROC_S 360 LADIES",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "CROC_S 360 LADIES",
+      "product_count": 10,
+      "canonical_subcategory": "Women's Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "CROCS",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Crocs+",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "crocs+%2B+slide",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "crocs+%2B+slide+",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "CROCS+SLIDES",
+      "product_count": 14,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "CROCSS / FLIP FLOP / SANDALS",
+      "product_count": 0,
+      "canonical_subcategory": "Slides, Flip-Flops & Sandals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Diwali Dhamaka Sale",
+      "product_count": 38,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Diwali Offer 2022",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Diwali Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Diwali Special Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "DIWALI+MEN+",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "DIWALI+SALE+",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "DIWALI+WOMEN+SELL",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "End Of Year SALE...!",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Exclusive Offer",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "FLIP FLOP / SANDALS",
+      "product_count": 0,
+      "canonical_subcategory": "Slides, Flip-Flops & Sandals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "flip flops",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip Flops",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip Flops & Crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip Flops/ Slides",
+      "product_count": 25,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip-flop",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip-Flop",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flip-flops & Slides",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "FLIPFLOP",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "FlipFlop & CLOG",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "FLIPFLOP & CLOG",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flipflops",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Flipflops/Crocs",
+      "product_count": 2320,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Foam&Slide&Crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Formals",
+      "product_count": 0,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Hand bags",
+      "product_count": 0,
+      "canonical_subcategory": "Handbags"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Jordan+UA+Shoe+Laces",
+      "product_count": 0,
+      "canonical_subcategory": "Shoe Laces"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Keychain",
+      "product_count": 11,
+      "canonical_subcategory": "Keychains"
+    },
+    {
+      "source": "shoes",
+      "source_category": "KeyChain",
+      "product_count": 0,
+      "canonical_subcategory": "Keychains"
+    },
+    {
+      "source": "shoes",
+      "source_category": "KEYCHAIN+",
+      "product_count": 0,
+      "canonical_subcategory": "Keychains"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Lace",
+      "product_count": 0,
+      "canonical_subcategory": "Shoe Laces"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Ladies Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Ladies+Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Loafer/Formal Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "loafers",
+      "product_count": 310,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Loafers",
+      "product_count": 0,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Loafers Or Formals",
+      "product_count": 147,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Luxury Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Luxury Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Mega Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men Sports Shoes",
+      "product_count": 20,
+      "canonical_subcategory": "Men's Sports Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men’s Footwear",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men's Kick",
+      "product_count": 22,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men’s Shoe",
+      "product_count": 11285,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "men's shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men's shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men's Shoes",
+      "product_count": 322,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men’s Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "MEN’S SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Men+Shoes+",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "MENS KICKS",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "MENS SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Mens's Sneakers",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Sneakers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Mens+Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "MENS+SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "MLB+SHOES+",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Monsoon+Dhamaka+Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Party Wear Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Party Wear Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Premium Article",
+      "product_count": 0,
+      "canonical_subcategory": "Unclassified Premium Products"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Premium Flip-Flop",
+      "product_count": 10,
+      "canonical_subcategory": "Premium Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Premium kicks",
+      "product_count": 0,
+      "canonical_subcategory": "Premium Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "PREMIUM LADIES SANDAL",
+      "product_count": 18,
+      "canonical_subcategory": "Women's Sandals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "PREMIUM LOAFERS",
+      "product_count": 0,
+      "canonical_subcategory": "Premium Formal Shoes & Loafers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Premium Shoe",
+      "product_count": 0,
+      "canonical_subcategory": "Premium Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Premium Shoes",
+      "product_count": 350,
+      "canonical_subcategory": "Premium Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "PREMIUM SOCKS",
+      "product_count": 0,
+      "canonical_subcategory": "Socks"
+    },
+    {
+      "source": "shoes",
+      "source_category": "PREMIUM STUFF",
+      "product_count": 1,
+      "canonical_subcategory": "Unclassified Premium Products"
+    },
+    {
+      "source": "shoes",
+      "source_category": "PRIMIUM+ARTICLE",
+      "product_count": 0,
+      "canonical_subcategory": "Unclassified Premium Products"
+    },
+    {
+      "source": "shoes",
+      "source_category": "sale",
+      "product_count": 363,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "SALE",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "SALE % SALE % SALE",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sale Article",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sale Product",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sale Products",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sandal",
+      "product_count": 0,
+      "canonical_subcategory": "Sandals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sandals/Chappal",
+      "product_count": 36,
+      "canonical_subcategory": "Sandals & Chappals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "sell+itam",
+      "product_count": 0,
+      "canonical_subcategory": "Uncategorized"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Shoe for girls",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Shoe for men",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Uncategorized"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Shoes",
+      "product_count": 1,
+      "canonical_subcategory": "Uncategorized"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Shoes For Her",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Shoes for Men",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "shoes+for+girls",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "shoes+for+men",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "shoes+for+women",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "slide+",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Slides-Crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Slides+",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Slides+Crocs+And+Flipflop",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "shoes",
+      "source_category": "SPECIAL SALE",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Sport Jersey",
+      "product_count": 0,
+      "canonical_subcategory": "Sports Jerseys"
+    },
+    {
+      "source": "shoes",
+      "source_category": "STANLEY TUMBLER",
+      "product_count": 0,
+      "canonical_subcategory": "Drinkware & Bottles"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Stoles",
+      "product_count": 8,
+      "canonical_subcategory": "Scarves & Stoles"
+    },
+    {
+      "source": "shoes",
+      "source_category": "T-Shirts",
+      "product_count": 0,
+      "canonical_subcategory": "T-Shirts"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Travelling Bags",
+      "product_count": 0,
+      "canonical_subcategory": "Travel Bags"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA Quality",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA QUALITY SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA+Models",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA+QUALITY SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA+QUALITY+SHOE",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "UA+Quality+Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "UA / Unauthorized-Authentic Quality Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Wallet",
+      "product_count": 0,
+      "canonical_subcategory": "Wallets"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Wallet+",
+      "product_count": 0,
+      "canonical_subcategory": "Wallets"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Winter+Dhamaka+Sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Womans shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "WOMANS SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "women shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "WOMEN SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women Slides",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women Sports Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Sports Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women’s Footwear",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women's Kick",
+      "product_count": 6,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women's Sandals",
+      "product_count": 1,
+      "canonical_subcategory": "Women's Sandals"
+    },
+    {
+      "source": "shoes",
+      "source_category": "women's shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women's Shoes",
+      "product_count": 1290,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Women’s Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "WOMEN’S SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "women%27s+%26+men%27s+",
+      "product_count": 0,
+      "canonical_subcategory": "Unisex Footwear"
+    },
+    {
+      "source": "shoes",
+      "source_category": "womens",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Womens Accessories",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Accessories"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Womens Accessories",
+      "product_count": 11,
+      "canonical_subcategory": "Women's Accessories"
+    },
+    {
+      "source": "shoes",
+      "source_category": "womens Kicks",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "WOMENS SHOES",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "WOMENS SLIDE",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Slides & Clogs"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Womens's Sneakers",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Sneakers"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Womens+Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Yeezy Foam Runner",
+      "product_count": 0,
+      "canonical_subcategory": "Foam Runners"
+    },
+    {
+      "source": "shoes",
+      "source_category": "Yeezy Slides",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "watches",
+      "source_category": "Accessories",
+      "product_count": 1,
+      "canonical_subcategory": "Accessories"
+    },
+    {
+      "source": "watches",
+      "source_category": "Authentic Quality",
+      "product_count": 0,
+      "canonical_subcategory": "Quality / Authenticity Label"
+    },
+    {
+      "source": "watches",
+      "source_category": "BAG PACK",
+      "product_count": 0,
+      "canonical_subcategory": "Bags & Backpacks"
+    },
+    {
+      "source": "watches",
+      "source_category": "Bags",
+      "product_count": 0,
+      "canonical_subcategory": "Bags & Backpacks"
+    },
+    {
+      "source": "watches",
+      "source_category": "Belt",
+      "product_count": 0,
+      "canonical_subcategory": "Belts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Belts",
+      "product_count": 361,
+      "canonical_subcategory": "Belts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Bracelet",
+      "product_count": 0,
+      "canonical_subcategory": "Bracelets"
+    },
+    {
+      "source": "watches",
+      "source_category": "bracellet",
+      "product_count": 0,
+      "canonical_subcategory": "Bracelets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Cap",
+      "product_count": 0,
+      "canonical_subcategory": "Caps"
+    },
+    {
+      "source": "watches",
+      "source_category": "Cargos",
+      "product_count": 0,
+      "canonical_subcategory": "Cargo Pants"
+    },
+    {
+      "source": "watches",
+      "source_category": "Cord Sets",
+      "product_count": 0,
+      "canonical_subcategory": "Co-ord Sets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Couple Watch",
+      "product_count": 31,
+      "canonical_subcategory": "Couple Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Couple Watches",
+      "product_count": 56,
+      "canonical_subcategory": "Couple Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Diwali Offer 2022",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "watches",
+      "source_category": "Exclusive Gadgets",
+      "product_count": 1,
+      "canonical_subcategory": "Gadgets & Electronics"
+    },
+    {
+      "source": "watches",
+      "source_category": "Flipflops/Crocs",
+      "product_count": 0,
+      "canonical_subcategory": "Slides & Flip-Flops"
+    },
+    {
+      "source": "watches",
+      "source_category": "Frames",
+      "product_count": 0,
+      "canonical_subcategory": "Eyewear Frames"
+    },
+    {
+      "source": "watches",
+      "source_category": "G-Shock In SALE",
+      "product_count": 73,
+      "canonical_subcategory": "Watch Sale"
+    },
+    {
+      "source": "watches",
+      "source_category": "G-SHOCK+",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Girls Watch",
+      "product_count": 566,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Hand bags",
+      "product_count": 0,
+      "canonical_subcategory": "Handbags"
+    },
+    {
+      "source": "watches",
+      "source_category": "Home Decor",
+      "product_count": 4,
+      "canonical_subcategory": "Home Decor"
+    },
+    {
+      "source": "watches",
+      "source_category": "Hoodies",
+      "product_count": 0,
+      "canonical_subcategory": "Hoodies"
+    },
+    {
+      "source": "watches",
+      "source_category": "Jackets",
+      "product_count": 0,
+      "canonical_subcategory": "Jackets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Jeans",
+      "product_count": 0,
+      "canonical_subcategory": "Jeans & Denim"
+    },
+    {
+      "source": "watches",
+      "source_category": "Junior Vibes",
+      "product_count": 0,
+      "canonical_subcategory": "Kids' Products"
+    },
+    {
+      "source": "watches",
+      "source_category": "Ladies Watch",
+      "product_count": 4481,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Laptop Bags",
+      "product_count": 0,
+      "canonical_subcategory": "Laptop Bags"
+    },
+    {
+      "source": "watches",
+      "source_category": "Ledish+Watch",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "loafers",
+      "product_count": 0,
+      "canonical_subcategory": "Formal Shoes & Loafers"
+    },
+    {
+      "source": "watches",
+      "source_category": "Luxury Watch",
+      "product_count": 1241,
+      "canonical_subcategory": "Luxury Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Luxury Watch Collection",
+      "product_count": 0,
+      "canonical_subcategory": "Luxury Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Men’s Shoe",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Shoes"
+    },
+    {
+      "source": "watches",
+      "source_category": "perfume combo",
+      "product_count": 0,
+      "canonical_subcategory": "Perfume Gift Sets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Perfume For Men",
+      "product_count": 0,
+      "canonical_subcategory": "Men's Perfumes"
+    },
+    {
+      "source": "watches",
+      "source_category": "Perfume For Women",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Perfumes"
+    },
+    {
+      "source": "watches",
+      "source_category": "Premium Flip-Flop",
+      "product_count": 0,
+      "canonical_subcategory": "Premium Slides & Flip-Flops"
+    },
+    {
+      "source": "watches",
+      "source_category": "Premium Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Premium Footwear"
+    },
+    {
+      "source": "watches",
+      "source_category": "Premium sweatshirts",
+      "product_count": 0,
+      "canonical_subcategory": "Sweatshirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Premium Track Suits",
+      "product_count": 0,
+      "canonical_subcategory": "Tracksuits"
+    },
+    {
+      "source": "watches",
+      "source_category": "sale",
+      "product_count": 0,
+      "canonical_subcategory": "Promotions & Sale"
+    },
+    {
+      "source": "watches",
+      "source_category": "Sandals",
+      "product_count": 0,
+      "canonical_subcategory": "Sandals"
+    },
+    {
+      "source": "watches",
+      "source_category": "Sandals/Chappal",
+      "product_count": 0,
+      "canonical_subcategory": "Sandals & Chappals"
+    },
+    {
+      "source": "watches",
+      "source_category": "Scarf",
+      "product_count": 0,
+      "canonical_subcategory": "Scarves & Stoles"
+    },
+    {
+      "source": "watches",
+      "source_category": "Shirts",
+      "product_count": 0,
+      "canonical_subcategory": "Shirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Shorts and 3/4ths",
+      "product_count": 0,
+      "canonical_subcategory": "Shorts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Sling Bag",
+      "product_count": 0,
+      "canonical_subcategory": "Sling Bags"
+    },
+    {
+      "source": "watches",
+      "source_category": "Sunglasses and Frames",
+      "product_count": 1245,
+      "canonical_subcategory": "Sunglasses & Eyewear"
+    },
+    {
+      "source": "watches",
+      "source_category": "Sweatshirts",
+      "product_count": 0,
+      "canonical_subcategory": "Sweatshirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "SWISS ETA",
+      "product_count": 0,
+      "canonical_subcategory": "Luxury Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "T-Shirts",
+      "product_count": 0,
+      "canonical_subcategory": "T-Shirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Tops",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Tops"
+    },
+    {
+      "source": "watches",
+      "source_category": "Track Pants",
+      "product_count": 0,
+      "canonical_subcategory": "Track Pants"
+    },
+    {
+      "source": "watches",
+      "source_category": "Trousers",
+      "product_count": 0,
+      "canonical_subcategory": "Trousers"
+    },
+    {
+      "source": "watches",
+      "source_category": "Unisex",
+      "product_count": 0,
+      "canonical_subcategory": "Unisex Products"
+    },
+    {
+      "source": "watches",
+      "source_category": "Wall Clock",
+      "product_count": 0,
+      "canonical_subcategory": "Wall Clocks"
+    },
+    {
+      "source": "watches",
+      "source_category": "Wallet",
+      "product_count": 323,
+      "canonical_subcategory": "Wallets"
+    },
+    {
+      "source": "watches",
+      "source_category": "WALLET+BELT",
+      "product_count": 0,
+      "canonical_subcategory": "Wallet & Belt Sets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Wallets and Belts",
+      "product_count": 43,
+      "canonical_subcategory": "Wallet & Belt Sets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Watches For Her",
+      "product_count": 238,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Watches For Men",
+      "product_count": 271,
+      "canonical_subcategory": "Men's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Women Wallet",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Wallets"
+    },
+    {
+      "source": "watches",
+      "source_category": "Women's - Watch",
+      "product_count": 347,
+      "canonical_subcategory": "Women's Watches"
+    },
+    {
+      "source": "watches",
+      "source_category": "Women's Shirts",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Women's Shoes",
+      "product_count": 0,
+      "canonical_subcategory": "Women's Shoes"
+    },
+    {
+      "source": "watches",
+      "source_category": "Women's T-Shirts",
+      "product_count": 0,
+      "canonical_subcategory": "Women's T-Shirts"
+    },
+    {
+      "source": "watches",
+      "source_category": "Womens Accessories",
+      "product_count": 5,
+      "canonical_subcategory": "Women's Accessories"
+    },
+    {
+      "source": "watches",
+      "source_category": "Womens Accessories",
+      "product_count": 1,
+      "canonical_subcategory": "Women's Accessories"
+    }
+  ]
+}

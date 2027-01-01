@@ -16,6 +16,7 @@ import {
   signPreviewToken, signOrderToken, verifyOrderToken,
 } from "./customerAuth.js";
 import { priceProduct, priceSqlExpr } from "./pricing.js";
+import { hasAudienceCols, audienceOf, audienceParams, AUDIENCE_COLS } from "./analyticsAudience.js";
 import { sendOrderConfirmationEmail, sendOrderNotificationEmail } from "./mailer.js";
 import { sendCustomerOrderEmail, sendVendorOrderEmail } from "./orderEmails.js";
 import { findProduct, isStale, rescrape } from "../core/refreshProduct.js";
@@ -27,6 +28,7 @@ import { createOrder as rzpCreateOrder, checkStatus as rzpCheckStatus } from "./
 import { verifyOrderPayment } from "./orderVerify.js";
 import { computeCheckout, resolveMethod, enabledMethods } from "./checkoutMath.js";
 import { jdStatusLabel } from "./jdwebship.js";
+import { offeredBoxes, findBox, publicProductPage } from "./productBoxes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FOLDER = path.resolve(__dirname, "../databases");
@@ -429,7 +431,7 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     about: site.about || "",
     // Vendor-toggled product-page blocks (shipping strip, trust badges, info
     // accordions, "how it works" steps, prepaid banner). See product_page.sql.
-    product_page: site.product_page || {},
+    product_page: publicProductPage(site.product_page),
     offer_popup: site.offer_popup || {},
     policies: site.policies || {},
     sections: Array.isArray(site.sections) ? site.sections : [],
@@ -506,17 +508,27 @@ function cleanEvent(e) {
   };
 }
 
-router.post("/:slug/track", resolveStore, asyncH(async (req, res) => {
+// Who/where columns (visitor id, logged-in customer, location, device) appended to
+// a store_events insert — only once the analytics_visitors.sql migration is applied,
+// so tracking never breaks on a database that doesn't have them yet.
+async function audienceInsert(req, start) {
+  if (!(await hasAudienceCols())) return { cols: "", placeholders: "", values: [] };
+  const p = audienceParams(audienceOf(req.body, req.headers["user-agent"], req.customer?.sub), start);
+  return { cols: `, ${AUDIENCE_COLS}`, placeholders: `, ${p.placeholders}`, values: p.values };
+}
+
+router.post("/:slug/track", resolveStore, identifyCustomer, asyncH(async (req, res) => {
   if (!req.storeUnlocked) return res.json({ ok: true, skipped: true });
   const { event, product_id, db_name, value, session_id, meta, path } = req.body || {};
   if (!TRACK_EVENTS.has(event)) return res.status(400).json({ error: "unknown event" });
+  const aud = await audienceInsert(req, 9);
   await query(
-    `insert into store_events (enrollment_id, event, product_id, db_name, value, session_id, meta, path)
-     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    `insert into store_events (enrollment_id, event, product_id, db_name, value, session_id, meta, path${aud.cols})
+     values ($1,$2,$3,$4,$5,$6,$7,$8${aud.placeholders})`,
     [req.storeEnrollment.id, event, product_id ? String(product_id).slice(0, 64) : null,
      db_name ? String(db_name).slice(0, 64) : null, Number(value) || null,
      session_id ? String(session_id).slice(0, 64) : null,
-     meta && typeof meta === "object" ? meta : {}, path ? String(path).slice(0, 300) : null]
+     meta && typeof meta === "object" ? meta : {}, path ? String(path).slice(0, 300) : null, ...aud.values]
   );
   res.json({ ok: true });
 }));
@@ -525,18 +537,19 @@ router.post("/:slug/track", resolveStore, asyncH(async (req, res) => {
 // Bulk-ingest a batch of behaviour events in ONE insert. The storefront queues
 // events and flushes here (keepalive fetch) every few seconds and on tab-hide, so
 // detailed click + impression tracking stays cheap: one request, one insert.
-router.post("/:slug/track-batch", resolveStore, asyncH(async (req, res) => {
+router.post("/:slug/track-batch", resolveStore, identifyCustomer, asyncH(async (req, res) => {
   if (!req.storeUnlocked) return res.json({ ok: true, skipped: true });
   const sid = req.body?.session_id ? String(req.body.session_id).slice(0, 64) : null;
   const raw = Array.isArray(req.body?.events) ? req.body.events.slice(0, MAX_BATCH) : [];
   const rows = raw.map(cleanEvent).filter(Boolean);
   if (!rows.length) return res.json({ ok: true, inserted: 0 });
+  const aud = await audienceInsert(req, 4);
   await query(
-    `insert into store_events (enrollment_id, event, product_id, db_name, value, session_id, meta, path, created_at)
-     select $1, e.event, e.product_id, e.db_name, e.value, $2, e.meta, e.path, e.created_at
+    `insert into store_events (enrollment_id, event, product_id, db_name, value, session_id, meta, path, created_at${aud.cols})
+     select $1, e.event, e.product_id, e.db_name, e.value, $2, e.meta, e.path, e.created_at${aud.placeholders}
        from jsonb_to_recordset($3::jsonb) as e(
          event text, product_id text, db_name text, value numeric, meta jsonb, path text, created_at timestamptz)`,
-    [req.storeEnrollment.id, sid, JSON.stringify(rows)]
+    [req.storeEnrollment.id, sid, JSON.stringify(rows), ...aud.values]
   );
   res.json({ ok: true, inserted: rows.length });
 }));
@@ -944,8 +957,10 @@ router.get("/:slug/products/:dbName/:id", resolveStore, asyncH(async (req, res) 
   ).catch(() => []);
 
   await applyBrandToRows([row, ...similar]); // global brand map → primary brand + sub-brand
+  const product = priceRow(applyCatMap(row, catSources), dbName, site.pricing);
   res.json({
-    product: priceRow(applyCatMap(row, catSources), dbName, site.pricing),
+    product,
+    boxes: offeredBoxes(site.product_page, { category: dbName, brand: product.productBrand, subcat: product.catName }),
     similar: similar.map((r) => priceRow(applyCatMap(r, catSources), dbName, site.pricing)),
   });
 }));
@@ -1097,7 +1112,7 @@ router.delete("/:slug/me/addresses/:id", resolveStore, identifyCustomer, require
 // ============================================================ orders (WhatsApp checkout)
 
 // POST /store/:slug/orders  — guest or logged-in. Body:
-//   { items:[{product_id,db_name,qty}], address | address_id, buyer_name?, buyer_phone?, buyer_email?, note? }
+//   { items:[{product_id,db_name,qty,size?,box_id?}], address | address_id, buyer_name?, buyer_phone?, buyer_email?, note? }
 // Re-fetches every item from its category DB and prices it here — the client's
 // displayed price is never trusted for the charge. Saves the order, then hands
 // back a prefilled WhatsApp link to the vendor's own number for the buyer to send.
@@ -1161,6 +1176,17 @@ router.post("/:slug/orders", resolveStore, identifyCustomer, asyncH(async (req, 
     if (!priced.price || priced.price <= 0)
       return res.status(409).json({ error: `"${row.productName}" is not available to order right now.` });
 
+    // Paid box: only the id comes from the browser. It must be one this store offers
+    // on THIS product, and its price is read from the store's settings.
+    let box = null;
+    if (it.box_id) {
+      const shown = applyCatMap({ ...row }, catSources);
+      await applyBrandToRows([shown]);
+      box = findBox(site.product_page, { category: dbName, brand: shown.productBrand, subcat: shown.catName }, it.box_id);
+      if (!box) return res.status(409).json({ error: `The box you picked for "${row.productName}" is no longer available. Remove that item from your cart and add it again.` });
+    }
+    const unitPrice = round2(priced.price + (box ? box.price : 0));
+
     const images = parseImages(row);
     // Wholesale items carry their supplier + wholesale cost so payment-verify can
     // split the money (wholesaler gets cost, retailer gets the margin). A full
@@ -1170,19 +1196,21 @@ router.post("/:slug/orders", resolveStore, identifyCustomer, asyncH(async (req, 
     let sku = null; if (isWholesale) { try { sku = JSON.parse(row.wholesaleMeta || "{}").sku || null; } catch { /* ignore */ } }
     const costPrice = isWholesale ? (Number(row.productOriginalPrice) || null) : null;
     lineItems.push({
-      product_id: String(productId), db_name: dbName, product_name: row.productName,
+      product_id: String(productId), db_name: dbName,
+      product_name: box ? `${row.productName} + ${box.title}` : row.productName, // shown by every order screen, email and label
       size: it.size ? String(it.size).slice(0, 40) : null,
       image_url: row.featuredimg || images[0] || null,
       page_url: productPageUrl(enr, dbName, productId), // storefront product page (not the supplier URL)
-      unit_price: priced.price, qty, line_total: round2(priced.price * qty),
+      unit_price: unitPrice, qty, line_total: round2(unitPrice * qty),
       supplier_enrollment_id: isWholesale ? (row.ownerEnrollmentId || null) : null,
       cost_price: costPrice,
       snapshot: {
         product_id: String(productId), db_name: dbName, name: row.productName, brand: row.productBrand || null,
         size: it.size || null, primary_cat: row.primaryCat || null, sub: row.catName || null, sku,
         mrp: row.productPriceWithoutDiscount || null, images, thumbnail: row.featuredimg || images[0] || null,
-        sell_price: priced.price, cost_price: costPrice, qty, line_total: round2(priced.price * qty),
-        margin: costPrice != null ? round2((priced.price - costPrice) * qty) : null,
+        sell_price: unitPrice, cost_price: costPrice, qty, line_total: round2(unitPrice * qty),
+        margin: costPrice != null ? round2((unitPrice - costPrice) * qty) : null,
+        box: box ? { id: box.id, title: box.title, price: box.price, image: box.image, url: box.url } : null,
         supplier_enrollment_id: isWholesale ? (row.ownerEnrollmentId || null) : null,
         supplier_source: row.productFetchedFrom || null, source_url: row.productUrl || null,
         description: row.productShortDescription || null,
@@ -1437,7 +1465,11 @@ router.get("/:slug/me/orders/:orderNo", resolveStore, identifyCustomer, requireC
     [req.storeEnrollment.id, req.customer.sub, req.params.orderNo]
   )).rows[0];
   if (!order) return res.status(404).json({ error: "Order not found" });
-  const items = (await query(`select * from order_items where order_id=$1`, [order.id])).rows;
+  // named columns, not *: the snapshot holds supplier cost and links the buyer must not see
+  const items = (await query(
+    `select id, product_id, db_name, product_name, size, image_url, unit_price, qty, line_total
+       from order_items where order_id=$1`, [order.id]
+  )).rows;
   // Only the leg that ends at the buyer, and never the parcel photos — those are
   // internal payout proof. A rejected proof isn't a shipment the buyer should see.
   const rawShip = (await query(

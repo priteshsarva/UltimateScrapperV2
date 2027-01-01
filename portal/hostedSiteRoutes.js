@@ -16,7 +16,8 @@ import { generateEnrollmentKey } from "./keys.js";
 import { PRESETS } from "./storefrontPresets.js";
 import { listSiteBrands, listSiteSubcategories, listSiteSubBrands, categoryOriginalUrls, productPageUrl, productSourceUrls } from "./storeRoutes.js";
 import { listSiteRawCategories, saveSiteCategoryMapping } from "./categoryMap.js";
-import { suggestCategoryMappings, applyCategoryMappings } from "./categoryAutoMap.js";
+import { suggestCategoryMappings, applyCategoryMappings, applyDefaultCategoryMappings } from "./categoryAutoMap.js";
+import { computeAudience, sessionFilterSql } from "./analyticsAudience.js";
 import { sendMail } from "./mailer.js";
 import { sendCustomerOrderEmail } from "./orderEmails.js";
 import { cfConfigured, createCustomHostname, getCustomHostname, deleteCustomHostname, dnsRecordsFor, isActive, statusOf, ensureWorkerRoute, deleteWorkerRoute } from "./cloudflareSaas.js";
@@ -407,14 +408,17 @@ async function computeSiteAnalytics(enrollmentId, from, to) {
 // --- visitor session explorer (per-visitor click-by-click timeline) ---
 // Recent sessions with their shape: when, how long, how many events/clicks,
 // where they landed. One row per anonymous session (tab).
-async function listSessions(enrollmentId, from, to, limit = 60) {
+// filter = { visitor?, customer? } narrows to one visitor's / one customer's sessions.
+async function listSessions(enrollmentId, from, to, limit = 60, filter = null) {
+  const params = [enrollmentId, from, to, limit];
+  const extra = sessionFilterSql(filter, params);
   const { rows } = await query(
     `with ev as (
        select session_id, event, path, created_at,
               row_number() over (partition by session_id order by created_at) as rn
          from store_events
         where enrollment_id=$1 and session_id is not null
-          and created_at >= $2::date and created_at < ($3::date + 1))
+          and created_at >= $2::date and created_at < ($3::date + 1)${extra})
      select session_id,
             min(created_at) as started_at,
             max(created_at) as last_at,
@@ -426,7 +430,7 @@ async function listSessions(enrollmentId, from, to, limit = 60) {
             max(path) filter (where rn=1) as entry_path
        from ev group by session_id
       order by started_at desc limit $4`,
-    [enrollmentId, from, to, limit]
+    params
   );
   return rows;
 }
@@ -453,7 +457,13 @@ clientRouter.get("/hosted-sites/:id/analytics", asyncH(async (req, res) => {
 clientRouter.get("/hosted-sites/:id/sessions", asyncH(async (req, res) => {
   if (!(await ownedSite(req.params.id, req.user.sub))) return res.status(404).json({ error: "Site not found" });
   const { from, to } = analyticsRange(req.query);
-  res.json({ sessions: await listSessions(req.params.id, from, to) });
+  res.json({ sessions: await listSessions(req.params.id, from, to, 60, req.query) });
+}));
+// Owner: who visited — visitors, logged-in users, and where they are (map).
+clientRouter.get("/hosted-sites/:id/audience", asyncH(async (req, res) => {
+  if (!(await ownedSite(req.params.id, req.user.sub))) return res.status(404).json({ error: "Site not found" });
+  const { from, to } = analyticsRange(req.query);
+  res.json(await computeAudience(req.params.id, from, to));
 }));
 clientRouter.get("/hosted-sites/:id/sessions/:sid", asyncH(async (req, res) => {
   if (!(await ownedSite(req.params.id, req.user.sub))) return res.status(404).json({ error: "Site not found" });
@@ -588,6 +598,13 @@ clientRouter.put("/hosted-sites/:id/settings", asyncH(async (req, res) => {
   const sets = [];
   for (const f of SETTINGS_FIELDS) {
     if (!(f in (req.body || {}))) continue;
+    // product_page is edited from two panels (page blocks, paid boxes), so merge its
+    // top-level keys: saving one panel must not wipe what the other one saved.
+    if (f === "product_page") {
+      params.push(JSON.stringify({ ...req.body[f] }));
+      sets.push(`product_page = coalesce(product_page, '{}'::jsonb) || $${params.length}::jsonb`);
+      continue;
+    }
     params.push(JSONB_FIELDS.has(f) ? JSON.stringify(req.body[f]) : req.body[f]);
     sets.push(`${f} = $${params.length}`);
   }
@@ -704,7 +721,10 @@ clientRouter.put("/hosted-sites/:id/sources", asyncH(async (req, res) => {
   // would never be paid.
   const hasWholesale = valid.some((id) => String(id).startsWith("ws_"));
   if (hasWholesale) await query(`update enrollments set payout_mode='platform' where id=$1`, [req.params.id]);
-  res.json({ ok: true, attached: valid, forced_platform: hasWholesale });
+  // New sources → pre-fill their categories from the platform default map (blanks
+  // only; the vendor can edit any of them in Category mapping). Never blocks the save.
+  const defaults = toAdd.length ? await applyDefaultCategoryMappings(req.params.id).catch(() => ({ applied: 0 })) : { applied: 0 };
+  res.json({ ok: true, attached: valid, forced_platform: hasWholesale, default_mapped: defaults.applied });
 }));
 
 // GET /portal/hosted-sites/:id/brands?category=  -> in-stock brands the vendor
@@ -893,7 +913,16 @@ adminRouter.get("/hosted-sites/:id/analytics", asyncH(async (req, res) => {
 // Admin: recent visitor sessions + one session's click-by-click timeline (any store).
 adminRouter.get("/hosted-sites/:id/sessions", asyncH(async (req, res) => {
   const { from, to } = analyticsRange(req.query);
-  res.json({ sessions: await listSessions(req.params.id, from, to) });
+  res.json({ sessions: await listSessions(req.params.id, from, to, 60, req.query) });
+}));
+// Admin: who visited — every hosted store combined, or one store.
+adminRouter.get("/audience", asyncH(async (req, res) => {
+  const { from, to } = analyticsRange(req.query);
+  res.json(await computeAudience(null, from, to));
+}));
+adminRouter.get("/hosted-sites/:id/audience", asyncH(async (req, res) => {
+  const { from, to } = analyticsRange(req.query);
+  res.json(await computeAudience(req.params.id, from, to));
 }));
 adminRouter.get("/hosted-sites/:id/sessions/:sid", asyncH(async (req, res) => {
   res.json({ events: await sessionTimeline(req.params.id, req.params.sid) });
