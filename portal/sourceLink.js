@@ -44,7 +44,21 @@ export async function rewriteDbLinks(DB, oldHost, newHost, apply) {
   const products = (await get(DB, `SELECT COUNT(*) n FROM PRODUCTS WHERE ${IN_SCOPE}`, [oldN, oldN])).n;
   const duplicates = (await get(DB, `SELECT COUNT(*) n FROM PRODUCTS WHERE ${IS_DUP}`, [oldN, oldP, newP, newN])).n;
   if (apply && products) {
-    await run(DB, `DELETE FROM PRODUCTS WHERE ${IS_DUP}`, [oldN, oldP, newP, newN]);
+    // Only delete when there's actually a collision. These per-category dbs have
+    // a malformed ProductSizes->PRODUCTS foreign key, so with foreign_keys=ON any
+    // DELETE on PRODUCTS is rejected at prepare time ("foreign key mismatch") even
+    // for 0 matches — so skip the statement entirely when duplicates=0, and turn
+    // enforcement off around it when we must run it.
+    // ponytail: the few deleted dups leave orphan junction rows (ProductSizes etc.);
+    // harmless (listings read PRODUCTS directly) — a cleanup pass can reap them.
+    if (duplicates) {
+      await run(DB, `PRAGMA foreign_keys=OFF`);
+      try {
+        await run(DB, `DELETE FROM PRODUCTS WHERE ${IS_DUP}`, [oldN, oldP, newP, newN]);
+      } finally {
+        await run(DB, `PRAGMA foreign_keys=ON`);
+      }
+    }
     const set = LINK_COLS.map((c) => `${c} = replace(${c}, ?, ?)`).join(", ");
     await run(DB, `UPDATE PRODUCTS SET ${set} WHERE ${IN_SCOPE}`, [...LINK_COLS.flatMap(() => [oldP, newP]), oldN, oldN]);
   }
@@ -254,6 +268,26 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("portal/sour
   assert.equal(rep.sources.find((s) => s.id === "movedstore").new_host, "movedstore.cartpe.shop");
   assert.equal(rep.sources.find((s) => s.id === "deadstore").action, "deactivated");
   assert.ok(!rep.sources.some((s) => s.id === "jd1"), "JD API source skipped");
+
+  // FK-mismatch regression: real per-category dbs have a malformed ProductSizes
+  // FK, so with foreign_keys=ON any DELETE on PRODUCTS throws "foreign key
+  // mismatch". Reproduce it (child FK -> a non-unique parent column we don't
+  // update) and prove rewriteDbLinks still dedups+rewrites without throwing.
+  const DB3 = new sqlite3.Database(":memory:");
+  await run(DB3, `CREATE TABLE PRODUCTS (productId INTEGER PRIMARY KEY AUTOINCREMENT, catName TEXT, ${LINK_COLS.join(" TEXT, ")} TEXT)`, []);
+  await run(DB3, `CREATE TABLE ProductSizes (ProductId INTEGER, SizeId INTEGER, FOREIGN KEY (ProductId) REFERENCES PRODUCTS(catName) ON DELETE CASCADE)`, []);
+  await run(DB3, `PRAGMA foreign_keys=ON`, []);
+  const ins3 = (url) => run(DB3, `INSERT INTO PRODUCTS (productUrl, productFetchedFrom) VALUES (?,?)`, [url, url.replace(/\/product.*/, "")]);
+  await ins3("https://z.cartpe.in/product-detail/a");
+  await ins3("https://z.cartpe.in/product-detail/b");
+  await ins3("https://z.cartpe.shop/product-detail/b"); // dup of b, already under new link
+  let threw = false;
+  try { await run(DB3, `DELETE FROM PRODUCTS WHERE productId=1`, []); }
+  catch (e) { threw = /foreign key mismatch/i.test(e.message); }
+  assert.ok(threw, "plain DELETE on PRODUCTS must fail with FK on (reproduces the bug)");
+  assert.deepEqual(await rewriteDbLinks(DB3, "z.cartpe.in", "z.cartpe.shop", true), { products: 2, duplicates: 1 });
+  const urls3 = (await new Promise((res) => DB3.all(`SELECT productUrl u FROM PRODUCTS ORDER BY u`, (e, r) => res(r)))).map((x) => x.u);
+  assert.deepEqual(urls3, ["https://z.cartpe.shop/product-detail/a", "https://z.cartpe.shop/product-detail/b"], "dup dropped, links rewritten, no throw");
 
   console.log("sourceLink OK");
   process.exit(0);
