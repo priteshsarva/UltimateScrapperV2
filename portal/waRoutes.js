@@ -12,7 +12,7 @@ import { startInvoicePayment } from "./paymentRoutes.js";
 import { converse, ownerChat, draftReply, reengage, openerFor, extraNotes, aiUsage } from "./waGemini.js";
 import { searchCatalogue } from "./catalogueSearch.js";
 import { createDemoStore, assignDemoPlan, applyLeadChanges, clientLogo, ownerLogo, ownerSet, demoStatus, layoutLinks, setDemoLayout, LAYOUTS, expireDemos, liveDemos, DEMO_DAYS } from "./waDemo.js";
-import { parseSheet, importRows, nextBatch, markSent, markReplied, stopSilent, newlyQualified, campaignStats, campaignSettings, exportSheet, OPENERS, QUALIFY } from "./waCampaign.js";
+import { parseSheet, importRows, nextBatch, markSent, markReplied, stopSilent, newlyQualified, campaignStats, campaignSettings, resumeCampaign, exportSheet, OPENERS, QUALIFY } from "./waCampaign.js";
 import { saveSettings } from "./settings.js";
 import { askReport, isQuickReport, isAction } from "./waReport.js";
 
@@ -613,6 +613,15 @@ waInternalRoutes.post("/chats/legacy", async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The bot's start date: every chat that began before it is left to the owner (no replies, no
+// follow-ups). "on <number>" restarts a chat's clock, so a chat switched on stays on.
+waInternalRoutes.post("/chats/golive", wrap(async (req, res) => {
+  const from = new Date(req.body?.from);
+  if (Number.isNaN(from.getTime())) return res.status(400).json({ error: "from must be a date" });
+  const r = await query(`update wa_chats set status='legacy' where status='active' and started_at < $1`, [from.toISOString()]);
+  res.json({ left_alone: r.rowCount });
+}));
+
 // Owner "on/off <number>" and client opt-out. Body: { jid? | phone?, jids?, status?, opted_out? }
 // jids: the number's own chat ids (phone id + private LID if WhatsApp knows it). A chat
 // stored under its LID can have no phone yet — matched by phone alone, "on" would miss it
@@ -631,6 +640,7 @@ waInternalRoutes.post("/chats/set", async (req, res) => {
     const sets = [];
     const vals = jid ? [jid] : [last10, jids];
     if (["active", "off"].includes(status)) { vals.push(status); sets.push(`status=$${vals.length}`, "followups=0"); }
+    if (status === "active") sets.push("started_at=now()");
     if (typeof opted_out === "boolean") { vals.push(opted_out); sets.push(`opted_out=$${vals.length}`); }
     if (!sets.length) return res.status(400).json({ error: "nothing to set" });
     const updated = (await query(`update wa_chats set ${sets.join(", ")} where ${where} returning jid`, vals)).rowCount;
@@ -655,8 +665,8 @@ waInternalRoutes.get("/chats/due", async (req, res) => {
       `select c.jid, c.phone, c.followups, coalesce(ct.lang, 'hinglish') as lang
          from wa_chats c left join wa_contacts ct on ct.phone = c.phone
         where c.status='active' and not c.opted_out and c.followups < $2
-          and c.last_out_at is not null
-          and (c.last_in_at is null or c.last_out_at > c.last_in_at)
+          -- only people who have written to us: never chase a number that hasn't
+          and c.last_in_at is not null and c.last_out_at > c.last_in_at
           and c.last_out_at < now() - make_interval(days => $1)
           and not exists (select 1 from wa_questions q where q.jid=c.jid and q.status='pending')
           -- never nudge a cold outreach number that hasn't replied: the campaign's own rule
@@ -1087,6 +1097,7 @@ waAdminRoutes.post("/leads/:phone/send", wrap(async (req, res) => {
   await query(
     `insert into wa_chats (jid, phone, started_by) values ($1,$2,'owner')
      on conflict (jid) do update set status = case when wa_chats.status='legacy' then 'active' else wa_chats.status end,
+       started_at = case when wa_chats.status='legacy' then now() else wa_chats.started_at end,
        phone = coalesce(nullif(excluded.phone,''), wa_chats.phone)`, [jid, phone]);
   res.json({ queued: true, id: row.id });
 }));
@@ -1115,6 +1126,7 @@ waAdminRoutes.put("/campaign/settings", wrap(async (req, res) => {
   const { from, to, per_day } = req.body || {};
   const cur = await campaignSettings();
   const next = {
+    ...cur,
     from: Number.isFinite(+from) ? Math.min(23, Math.max(0, Math.floor(+from))) : cur.from,
     to: Number.isFinite(+to) ? Math.min(24, Math.max(1, Math.floor(+to))) : cur.to,
     per_day: Number.isFinite(+per_day) ? Math.min(500, Math.max(1, Math.floor(+per_day))) : cur.per_day,
@@ -1134,8 +1146,7 @@ waAdminRoutes.post("/campaign/pause", wrap(async (req, res) => {
   res.json({ paused: r.rowCount });
 }));
 waAdminRoutes.post("/campaign/resume", wrap(async (req, res) => {
-  const r = await query(`update wa_campaign set status='pending' where status='skipped' returning id`);
-  res.json({ resumed: r.rowCount });
+  res.json({ resumed: await resumeCampaign() });
 }));
 
 waAdminRoutes.get("/leads", wrap(async (req, res) => {
