@@ -1,0 +1,40 @@
+SQLITE_CANTOPEN: unable to open database file
+❌ Error pushing to remote: Error: Command failed: git push
+To https://github.com/priteshsarva/UltimateScrapperV2.git
+ ! [rejected]        main -> main (fetch first)
+error: failed to push some refs to 'https://github.com/priteshsarva/UltimateScrapperV2.git'
+hint: Updates were rejected because the remote contains work that you do not
+hint: have locally. This is usually caused by another repository pushing to
+hint: the same ref. If you want to integrate the remote changes, use
+hint: 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+
+    at genericNodeError (node:internal/errors:985:15)
+    at wrappedFn (node:internal/errors:539:14)
+    at ChildProcess.exithandler (node:child_process:417:12)
+    at ChildProcess.emit (node:events:509:28)
+    at maybeClose (node:internal/child_process:1141:16)
+    at ChildProcess._handle.onexit (node:internal/child_process:306:5) {
+  code: 1,
+  killed: false,
+  signal: null,
+  cmd: 'git push'
+}
+Attempt 1 failed Cannot read properties of null (reading 'href')
+pptr:evaluate;scrapeCategories%20(file%3A%2F%2F%2FC%3A%2FUsers%2Feakir%2FDocuments%2Fnode%2FUltimateScrapperV2%2Fcore%2Fstrategies%2FmethodB.js%3A201%3A43):6:55
+Attempt 2 failed Cannot read properties of null (reading 'href')
+pptr:evaluate;scrapeCategories%20(file%3A%2F%2F%2FC%3A%2FUsers%2Feakir%2FDocuments%2Fnode%2FUltimateScrapperV2%2Fcore%2Fstrategies%2FmethodB.js%3A201%3A43):6:55
+Attempt 3 failed Cannot read properties of null (reading 'href')
+pptr:evaluate;scrapeCategories%20(file%3A%2F%2F%2FC%3A%2FUsers%2Feakir%2FDocuments%2Fnode%2FUltimateScrapperV2%2Fcore%2Fstrategies%2FmethodB.js%3A201%3A43):6:55
+Error fetching data from https://watchflex.jdwebconnect.com: Error [TypeError]: Cannot read properties of null (reading 'href')
+pptr:evaluate;scrapeCategories%20(file%3A%2F%2F%2FC%3A%2FUsers%2Feakir%2FDocuments%2Fnode%2FUltimateScrapperV2%2Fcore%2Fstrategies%2FmethodB.js%3A201%3A43):6:55
+    at evaluate (evaluate at scrapeCategories (file:///C:/Users/eakir/Documents/node/UltimateScrapperV2/core/strategies/methodB.js:201:43), <anonymous>:2:52)
+    at #evaluate (C:\Users\eakir\Documents\node\UltimateScrapperV2\node_modules\puppeteer-core\lib\cjs\puppeteer\cdp\ExecutionContext.js:391:56)
+    at async ExecutionContext.evaluate (C:\Users\eakir\Documents\node\UltimateScrapperV2\node_modules\puppeteer-core\lib\cjs\puppeteer\cdp\ExecutionContext.js:277:16)
+    at async IsolatedWorld.evaluate (C:\Users\eakir\Documents\node\UltimateScrapperV2\node_modules\puppeteer-core\lib\cjs\puppeteer\cdp\IsolatedWorld.js:105:16)
+    at async CdpFrame.evaluate (C:\Users\eakir\Documents\node\UltimateScrapperV2\node_modules\puppeteer-core\lib\cjs\puppeteer\api\Frame.js:362:20)
+    at async CdpPage.evaluate (C:\Users\eakir\Documents\node\UltimateScrapperV2\node_modules\puppeteer-core\lib\cjs\puppeteer\api\Page.js:830:20)
+    at async scrapeCategories (file:///C:/Users/eakir/Documents/node/UltimateScrapperV2/core/strategies/methodB.js:201:32)
+    at async fetchDataaB (file:///C:/Users/eakir/Documents/node/UltimateScrapperV2/core/strategies/methodB.js:156:28)
+    at async executeScraper (file:///C:/Users/eakir/Documents/node/UltimateScrapperV2/core/scraperManager.js:36:13)
+    at async file:///C:/Users/eakir/Documents/node/UltimateScrapperV2/portal/scrapeQueue.js:22:7
