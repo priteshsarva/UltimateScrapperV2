@@ -348,6 +348,15 @@ function buildWhatsAppUrl(whatsapp, orderNo, items, total, address, storeName) {
 // The SPA's first call; everything vendor-varying renders from this response.
 router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
   const enr = req.storeEnrollment;
+  // The heavy part (branding + payment + categories, ~5 Postgres queries) is the
+  // same for every visitor and only changes on settings/gateway edits, so cache
+  // it. The request-specific gating (live/preview/preview_required) is cheap and
+  // added fresh below from resolveStore's per-request flags.
+  const base = await cached(`${enr.id}:config`, () => computeConfig(enr));
+  res.json({ ...base, live: !!req.storeIsLive, preview: !req.storeIsLive, preview_required: !req.storeUnlocked });
+}));
+
+export async function computeConfig(enr) {
   const site = await loadSiteSettings(enr.id);
   // Payment: platform-mode stores collect to the PLATFORM UPI (admin verifies);
   // direct-mode stores collect to their OWN UPI (vendor verifies). The screenshot
@@ -398,7 +407,7 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     categories = [...categories].sort((a, b) => (rank.has(a) ? rank.get(a) : 999) - (rank.has(b) ? rank.get(b) : 999));
   }
 
-  res.json({
+  return {
     slug: enr.slug,
     store_name: site.store_name || enr.slug,
     logo_url: site.logo_url || null,
@@ -441,13 +450,8 @@ router.get("/:slug/config", resolveStore, asyncH(async (req, res) => {
     reviews: Array.isArray(site.reviews) ? site.reviews : [],
     categories,
     nav: site.nav && typeof site.nav === "object" ? site.nav : {},
-    // preview gating: live stores are public; non-live stores render only for a
-    // holder of a valid preview token, and show a "not live yet" watermark.
-    live: !!req.storeIsLive,
-    preview: !req.storeIsLive,
-    preview_required: !req.storeUnlocked,
-  });
-}));
+  };
+}
 
 // GET /:slug/og -> tiny payload for social share previews (the edge Worker injects
 // these into the storefront HTML for crawlers, so a shared link shows the STORE's
@@ -1521,14 +1525,19 @@ export { gatewayRouter };
 // tabs hit (per category, "all", and the default no-category). Sub-category
 // facets stay lazy (hit on drill-down, cached on first use). Never throws.
 export async function warmStore(enr) {
-  const e = typeof enr === "string" ? { id: enr } : enr;
+  const id = typeof enr === "string" ? enr : enr.id;
   try {
-    const dbs = [...new Set((await loadVendorSources(e.id)).map((s) => s.db_name))];
-    await cached(`${e.id}:menu`, () => computeMenu(e));
-    await cached(`${e.id}:facets::`, () => computeFacets(e, "", ""));
-    await cached(`${e.id}:facets:all:`, () => computeFacets(e, "all", ""));
-    for (const db of dbs) await cached(`${e.id}:facets:${db}:`, () => computeFacets(e, db, ""));
-  } catch (err) { console.error("[warm] store", e.id, err.message); }
+    // config needs slug + payment_locked, so fetch the full row unless given it.
+    const full = (typeof enr === "object" && enr.slug) ? enr
+      : (await query(`select id, slug, payment_locked from enrollments where id=$1`, [id])).rows[0];
+    if (!full) return;
+    const dbs = [...new Set((await loadVendorSources(id)).map((s) => s.db_name))];
+    await cached(`${id}:config`, () => computeConfig(full));
+    await cached(`${id}:menu`, () => computeMenu(full));
+    await cached(`${id}:facets::`, () => computeFacets(full, "", ""));
+    await cached(`${id}:facets:all:`, () => computeFacets(full, "all", ""));
+    for (const db of dbs) await cached(`${id}:facets:${db}:`, () => computeFacets(full, db, ""));
+  } catch (err) { console.error("[warm] store", id, err.message); }
 }
 
 // After a source is scraped: drop and re-warm only the stores that use it (≤ a

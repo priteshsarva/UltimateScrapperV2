@@ -660,6 +660,7 @@ clientRouter.put("/hosted-sites/:id/store-gateway", asyncH(async (req, res) => {
   if (!allowed) return res.status(403).json({ error: "Your plan doesn't include using your own payment gateway." });
   const payout = gw === "upi" ? "direct" : "platform";
   await query(`update enrollments set store_gateway=$1, payout_mode=$2 where id=$3`, [gw, payout, req.params.id]);
+  clearStoreCache(req.params.id); // gateway switch affects /config
   res.json({ ok: true, store_gateway: gw, payout_mode: payout });
 }));
 
@@ -723,6 +724,7 @@ clientRouter.put("/hosted-sites/:id/sources", asyncH(async (req, res) => {
   // would never be paid.
   const hasWholesale = valid.some((id) => String(id).startsWith("ws_"));
   if (hasWholesale) await query(`update enrollments set payout_mode='platform' where id=$1`, [req.params.id]);
+  clearStoreCache(req.params.id); // sources/payout changed -> drop cached config/menu/facets
   // New sources → pre-fill their categories from the platform default map (blanks
   // only; the vendor can edit any of them in Category mapping). Never blocks the save.
   const defaults = toAdd.length ? await applyDefaultCategoryMappings(req.params.id).catch(() => ({ applied: 0 })) : { applied: 0 };
@@ -1008,6 +1010,7 @@ adminRouter.patch("/hosted-sites/:id/payment-lock", asyncH(async (req, res) => {
     [locked, req.params.id]
   );
   if (!rowCount) return res.status(404).json({ error: "Site not found" });
+  clearStoreCache(req.params.id); // payment lock affects /config
   res.json({ ok: true, payment_locked: locked });
 }));
 

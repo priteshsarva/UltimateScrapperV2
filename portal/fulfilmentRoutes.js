@@ -9,6 +9,7 @@
 // after 60 days (admin can download first).
 import { Router } from "express";
 import { query } from "./db.js";
+import { clearStoreCache } from "./storeCache.js";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { withLedger } from "./wallet.js";
 import { verifyOrderPayment, refundOrder } from "./orderVerify.js";
@@ -157,6 +158,7 @@ clientRouter.put("/hosted-sites/:id/payout-mode", asyncH(async (req, res) => {
   const hasWholesale = (await query(`select 1 from enrollment_sources where enrollment_id=$1 and source_id like 'ws_%'`, [req.params.id])).rows.length;
   if (mode === "direct" && hasWholesale) return res.status(409).json({ error: "This store sells wholesale products, so payments must be platform-held to pay suppliers." });
   await query(`update enrollments set payout_mode=$1 where id=$2`, [mode, req.params.id]);
+  clearStoreCache(req.params.id); // payout mode affects /config
   res.json({ ok: true, payout_mode: mode });
 }));
 
@@ -244,7 +246,8 @@ adminRouter.patch("/hosted-sites/:id/fees", asyncH(async (req, res) => {
   if (payoutMode && ["direct", "platform"].includes(payoutMode)) { params.push(payoutMode); sets.push(`payout_mode=$${params.length}`); }
   if (!sets.length) return res.status(400).json({ error: "nothing to update" });
   params.push(req.params.id);
-  const row = (await query(`update enrollments set ${sets.join(", ")} where id=$${params.length} returning id, gateway_fee_pct, payout_mode, store_gateway`, params)).rows[0];
+  const row = (await query(`update enrollments set ${sets.join(", ")} where id=${params.length} returning id, gateway_fee_pct, payout_mode, store_gateway`, params)).rows[0];
+  clearStoreCache(req.params.id); // gateway/payout affects /config
   res.json({ ok: true, enrollment: row });
 }));
 adminRouter.post("/orders/:id/refund", asyncH(async (req, res) => {
