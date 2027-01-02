@@ -261,38 +261,29 @@ router.get('/update-single-product', async (req, res) => {
         // =====================================
         let localProduct = null;
         let targetDbName = null;
+        let foundInArchive = false;
+
+        const sql = productId
+            ? "SELECT * FROM PRODUCTS WHERE productId = ?"
+            : "SELECT * FROM PRODUCTS WHERE productUrl = ?";
+        const param = productId || productUrl;
+
+        // Read one db file (READONLY so a missing archive file resolves null
+        // instead of being created empty). Fresh connection per request.
+        const findInFile = (file) => new Promise((resolve) => {
+            const db = new sqlite3.Database(file, sqlite3.OPEN_READONLY, (e) => { if (e) return resolve(null); });
+            db.get(sql, [param], (err, row) => { db.close(); resolve(err ? null : row || null); });
+        });
 
         for (const dbName of dbList) {
-            // Open a completely FRESH connection just for this API request!
-            const dbPath = path.resolve(`./databases/${dbName}.db`);
-            const db = new sqlite3.Database(dbPath);
-
-            db.run("PRAGMA busy_timeout = 30000");
-
-            let sql = "";
-            let param = "";
-
-            if (productId) {
-                sql = "SELECT * FROM PRODUCTS WHERE productId = ?";
-                param = productId;
-            } else {
-                sql = "SELECT * FROM PRODUCTS WHERE productUrl = ?";
-                param = productUrl;
+            console.log(`🔎 [${dbName}.db] Searching for: ${param}`);
+            localProduct = await findInFile(path.resolve(`./databases/${dbName}.db`));
+            if (!localProduct) {
+                // Fall back to the archive (out-of-stock products live here) so a
+                // shared/old link keeps resolving after the product is archived.
+                localProduct = await findInFile(path.resolve(`./databases/${dbName}_archive.db`));
+                if (localProduct) foundInArchive = true;
             }
-            console.log(`🔎 [${dbName}.db] Searching via independent connection for: ${param}`);
-
-            localProduct = await new Promise((resolve, reject) => {
-                db.get(sql, [param], (err, row) => {
-                    if (err) {
-                        console.error(`❌ [${dbName}.db] Database Error: ${err.message}`);
-                        return reject(err);
-                    }
-                    resolve(row);
-                });
-            });
-
-            db.close();
-
             if (localProduct) {
                 targetDbName = dbName;
                 break; // Found it! Stop searching other DBs.

@@ -439,12 +439,22 @@ router.get('/:id', async (req, res, next) => {
             }
 
             // Fetch single product
-            const row = await new Promise((resolve, reject) => {
+            let row = await new Promise((resolve, reject) => {
                 db.get(sql, params, (err, row) => {
                     if (err) return reject(err);
                     resolve(row);
                 });
             });
+
+            // Fall back to the archive db (out-of-stock products) so a shared/old
+            // link keeps resolving after the product is archived.
+            if (!row) {
+                const archPath = path.resolve(`./databases/${rule.database}_archive.db`);
+                row = await new Promise((resolve) => {
+                    const adb = new sqlite3.Database(archPath, sqlite3.OPEN_READONLY, (e) => { if (e) return resolve(null); });
+                    adb.get(sql, params, (err, r) => { adb.close(); resolve(err ? null : r || null); });
+                });
+            }
 
             if (row) {
                 // 3. Attach dbName
