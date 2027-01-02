@@ -2,7 +2,8 @@
 import { Router } from "express";
 import { requireAuth, requireAdmin } from "./auth.js";
 import { listSources, getSource, upsertSource, setSourceStatus, deleteSource, deleteSourceProducts } from "./sources.js";
-import { enqueueScrape, scrapeQueueDepth, scrapeState } from "./scrapeQueue.js";
+import { enqueueScrape, scrapeQueue, scrapeQueueDepth, scrapeState } from "./scrapeQueue.js";
+import { changeSourceLinks, auditCartpeLinks } from "./sourceLink.js";
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -16,6 +17,41 @@ router.get("/", async (req, res) => {
 // (must be declared before any "/:id" route so it isn't captured as an id).
 router.get("/scrape-status", (_req, res) => {
   res.json({ batchRunning: !!scrapeState.batchRunning, depth: scrapeQueueDepth() });
+});
+
+// POST /portal/admin/sources/change-link  { from, to, ids?, apply? }
+// Wholesaler moved to a new site link (x.cartpe.in -> x.cartpe.shop). Without
+// apply it only previews. `from` may be one full host or a domain shared by many
+// sources; `ids` limits it to the ticked ones. Applying runs inside the scrape
+// queue and is refused while a scrape is in flight, so a crawl can't be writing
+// products under the old link at the same moment.
+router.post("/change-link", async (req, res) => {
+  const { from, to, ids, apply } = req.body || {};
+  try {
+    if (apply && (scrapeState.batchRunning || scrapeQueueDepth() > 0))
+      return res.status(409).json({ error: "A scrape is running — try again once it finishes." });
+    const job = () => changeSourceLinks({ from, to, ids: Array.isArray(ids) ? ids : null, apply: !!apply });
+    res.json(await (apply ? scrapeQueue.add(job) : job()));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+// POST /portal/admin/sources/cartpe-audit  { apply? }
+// Check every cartpe source: existing link loads -> keep; existing dead but the
+// other TLD (.in<->.shop) loads -> switch + rewrite products; both dead -> pause
+// the source and set all its products out of stock. Without apply it only reports.
+// Slow (probes ~80 live sites), so give it room; applying runs in the scrape queue.
+router.post("/cartpe-audit", async (req, res) => {
+  const apply = !!(req.body && req.body.apply);
+  try {
+    if (apply && (scrapeState.batchRunning || scrapeQueueDepth() > 0))
+      return res.status(409).json({ error: "A scrape is running — try again once it finishes." });
+    const job = () => auditCartpeLinks({ apply });
+    res.json(await (apply ? scrapeQueue.add(job) : job()));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
 });
 
 // POST /portal/admin/sources/:id/scrape  -> scrape this one source now (on-demand).

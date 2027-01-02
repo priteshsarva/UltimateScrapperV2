@@ -18,6 +18,7 @@ import { listSiteBrands, listSiteSubcategories, listSiteSubBrands, categoryOrigi
 import { listSiteRawCategories, saveSiteCategoryMapping } from "./categoryMap.js";
 import { suggestCategoryMappings, applyCategoryMappings, applyDefaultCategoryMappings } from "./categoryAutoMap.js";
 import { computeAudience, sessionFilterSql } from "./analyticsAudience.js";
+import { clearStoreCache } from "./storeCache.js";
 import { sendMail } from "./mailer.js";
 import { sendCustomerOrderEmail } from "./orderEmails.js";
 import { cfConfigured, createCustomHostname, getCustomHostname, deleteCustomHostname, dnsRecordsFor, isActive, statusOf, ensureWorkerRoute, deleteWorkerRoute } from "./cloudflareSaas.js";
@@ -623,6 +624,7 @@ clientRouter.put("/hosted-sites/:id/settings", asyncH(async (req, res) => {
     `update site_settings set ${sets.join(", ")} where enrollment_id=$1 returning *`,
     params
   );
+  clearStoreCache(req.params.id); // store settings changed -> drop cached menu/facets
   res.json({ settings: rows[0] });
 }));
 
@@ -809,6 +811,7 @@ clientRouter.post("/hosted-sites/:id/presets/:preset", asyncH(async (req, res) =
     `update site_settings set sections=$1, preset=$3, updated_at=now() where enrollment_id=$2 returning sections`,
     [JSON.stringify(preset.sections), req.params.id, req.params.preset]
   );
+  clearStoreCache(req.params.id);
   res.json({ ok: true, sections: rows[0]?.sections || [] });
 }));
 

@@ -168,6 +168,14 @@ export function startScheduler() {
     runCatalogueScan().then((r) => console.log("[scan] startup", r)).catch((e) => console.error("[scan] startup:", e.message));
   }, 4000);
 
+  // Warm the storefront menu/facets cache for live stores a bit after boot, so the
+  // first visitor after a (re)deploy doesn't pay the cold recompute. Background.
+  setTimeout(() => {
+    import("./storeRoutes.js")
+      .then((m) => m.warmActiveStores())
+      .catch((e) => console.error("[warm] boot:", e.message));
+  }, 15000);
+
   import("node-cron")
     .then((cron) => {
       cron.default.schedule("0 8 * * *", () => {

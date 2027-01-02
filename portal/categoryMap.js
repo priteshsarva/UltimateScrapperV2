@@ -1,5 +1,6 @@
 // Per-store canonical category mapping helpers.
 import { query } from "./db.js";
+import { clearStoreCache } from "./storeCache.js";
 
 // this store's mappings -> { source_id: { rawCatName: canonical } }
 export async function mapForEnrollment(enrollmentId) {
@@ -64,6 +65,7 @@ export async function saveEnrollmentMappings(enrollmentId, mappings) {
       );
     }
   }
+  clearStoreCache(enrollmentId); // canonical names changed -> drop cached menu/facets
 }
 
 // This store's raw scraped categories aggregated across its sources (dedup by

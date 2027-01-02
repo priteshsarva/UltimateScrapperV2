@@ -11,6 +11,7 @@ import { fileURLToPath } from "url";
 import sqlite3 from "sqlite3";
 import { query, pool } from "./db.js";
 import { resolveStore } from "./resolveStore.js";
+import { cached, clearStoreCache } from "./storeCache.js";
 import {
   hashPassword, comparePassword, signCustomerToken, identifyCustomer, requireCustomer,
   signPreviewToken, signOrderToken, verifyOrderToken,
@@ -701,10 +702,15 @@ router.get("/:slug/products", resolveStore, asyncH(async (req, res) => {
 // no products behind it.
 router.get("/:slug/facets", resolveStore, asyncH(async (req, res) => {
   const enr = req.storeEnrollment;
-  const allSources = await loadVendorSources(enr.id);
-  if (!allSources.length) return res.json({ price_min: 0, price_max: 0, brands: [] });
-  const site = await loadSiteSettings(enr.id);
   const category = (req.query.category || "").toString();
+  const subcat = (req.query.cat || "").toString().trim();
+  res.json(await cached(`${enr.id}:facets:${category}:${subcat}`, () => computeFacets(enr, category, subcat)));
+}));
+
+export async function computeFacets(enr, category, subcat) {
+  const allSources = await loadVendorSources(enr.id);
+  if (!allSources.length) return { price_min: 0, price_max: 0, brands: [] };
+  const site = await loadSiteSettings(enr.id);
 
   // "all" listing: merge price bounds across every category; skip the brand
   // list (brands aren't comparable across shoes+watches, so no brand filter).
@@ -719,12 +725,12 @@ router.get("/:slug/facets", resolveStore, asyncH(async (req, res) => {
     }));
     const los = boundsPer.map((b) => b.lo).filter((n) => n != null);
     const his = boundsPer.map((b) => b.hi).filter((n) => n != null);
-    return res.json({ price_min: Math.floor(los.length ? Math.min(...los) : 0), price_max: Math.ceil(his.length ? Math.max(...his) : 0), brands: [] });
+    return { price_min: Math.floor(los.length ? Math.min(...los) : 0), price_max: Math.ceil(his.length ? Math.max(...his) : 0), brands: [] };
   }
 
   const dbName = category || allSources[0].db_name || "";
   const catSources = allSources.filter((s) => s.db_name === dbName);
-  if (!catSources.length) return res.json({ price_min: 0, price_max: 0, brands: [] });
+  if (!catSources.length) return { price_min: 0, price_max: 0, brands: [] };
 
   // scope = this category's sources + in-stock only (what a shopper can actually buy)
   const scopeParams = [];
@@ -734,7 +740,6 @@ router.get("/:slug/facets", resolveStore, asyncH(async (req, res) => {
   // Cascade: when a sub-category (?cat=) is picked, narrow the brand/size/price/
   // sub-brand facets to it (sub-categories themselves stay on the full category
   // so the shopper can switch). catScope adds the subcat clause to the base scope.
-  const subcat = (req.query.cat || "").toString().trim();
   const catParams = [...scopeParams];
   let catScope = scope;
   if (subcat) {
@@ -813,14 +818,14 @@ router.get("/:slug/facets", resolveStore, asyncH(async (req, res) => {
   for (const r of sizeRows) { try { for (const s of JSON.parse(r.sizeName) || []) if (s != null && String(s).trim()) sizeSet.add(String(s).trim()); } catch { /* skip */ } }
   const sizes = [...sizeSet].sort((a, b) => (parseFloat(a) - parseFloat(b)) || String(a).localeCompare(String(b))).slice(0, 60);
 
-  res.json({
+  return {
     price_min: Math.floor(bounds.lo || 0),
     price_max: Math.ceil(bounds.hi || 0),
     brands,
     subcategories,
     sizes,
-  });
-}));
+  };
+}
 
 // GET /store/:slug/subcategories?category=  -> the vendor's sub-categories for a
 // parent category: distinct in-stock catNames rewritten through the category map
@@ -859,9 +864,13 @@ router.get("/:slug/subcategories", resolveStore, asyncH(async (req, res) => {
 //     then auto-derived brands fill the rest ("both ways").
 router.get("/:slug/menu", resolveStore, asyncH(async (req, res) => {
   const enr = req.storeEnrollment;
+  res.json(await cached(`${enr.id}:menu`, () => computeMenu(enr)));
+}));
+
+export async function computeMenu(enr) {
   const site = await loadSiteSettings(enr.id);
   const allSources = await loadVendorSources(enr.id);
-  if (!allSources.length) return res.json({ menu: [] });
+  if (!allSources.length) return { menu: [] };
   const showUnmapped = !(site.nav && site.nav.hide_unmapped);
   const curated = Array.isArray(site.nav?.brands) ? site.nav.brands.filter((b) => b && b.brand) : [];
   const navItems = (site.nav && Array.isArray(site.nav.items)) ? site.nav.items : [];
@@ -917,8 +926,8 @@ router.get("/:slug/menu", resolveStore, asyncH(async (req, res) => {
 
     menu.push({ category: db, label: labelOf(db), subcategories });
   }
-  res.json({ menu });
-}));
+  return { menu };
+}
 
 // GET /store/:slug/products/:dbName/:id — one product + similar items
 router.get("/:slug/products/:dbName/:id", resolveStore, asyncH(async (req, res) => {
@@ -1503,4 +1512,42 @@ gatewayRouter.get("/pay0/callback", asyncH(async (req, res) => {
 }));
 
 export { gatewayRouter };
+// --- Cache warming (precompute menu/facets so the FIRST hit is fast too) --------
+// The in-memory cache makes repeat hits fast; these populate it ahead of the first
+// visitor — after a scrape, and on boot — so nobody ever pays the cold recompute.
+// A source is shared by only a handful of stores, so this is cheap.
+
+// Populate the cache for one store: the menu plus the facets the home + category
+// tabs hit (per category, "all", and the default no-category). Sub-category
+// facets stay lazy (hit on drill-down, cached on first use). Never throws.
+export async function warmStore(enr) {
+  const e = typeof enr === "string" ? { id: enr } : enr;
+  try {
+    const dbs = [...new Set((await loadVendorSources(e.id)).map((s) => s.db_name))];
+    await cached(`${e.id}:menu`, () => computeMenu(e));
+    await cached(`${e.id}:facets::`, () => computeFacets(e, "", ""));
+    await cached(`${e.id}:facets:all:`, () => computeFacets(e, "all", ""));
+    for (const db of dbs) await cached(`${e.id}:facets:${db}:`, () => computeFacets(e, db, ""));
+  } catch (err) { console.error("[warm] store", e.id, err.message); }
+}
+
+// After a source is scraped: drop and re-warm only the stores that use it (≤ a
+// few). Warming runs in the background so the scrape's finally hook doesn't wait.
+export async function warmAffectedByScrape(sourceId) {
+  try {
+    const { rows } = await query(`select enrollment_id from enrollment_sources where source_id=$1`, [sourceId]);
+    for (const r of rows) { clearStoreCache(r.enrollment_id); warmStore(r.enrollment_id); }
+  } catch (err) { console.error("[warm] affected", sourceId, err.message); }
+}
+
+// On boot: warm every live store (sequential — boot isn't latency-critical and
+// this avoids a thundering herd of scans on a cold process). Never throws.
+export async function warmActiveStores() {
+  try {
+    const { rows } = await query(`select id from enrollments where type='hosted' and status='active'`);
+    for (const r of rows) await warmStore(r.id);
+    console.log(`[warm] warmed ${rows.length} active store(s) on boot`);
+  } catch (err) { console.error("[warm] boot", err.message); }
+}
+
 export default router;

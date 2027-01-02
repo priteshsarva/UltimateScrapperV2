@@ -5,6 +5,7 @@ import PQueue from "p-queue";
 import { executeScraper } from "../core/scraperManager.js";
 import { markScraped } from "./sources.js";
 import { refreshSourceCategoriesFromDB } from "./categories.js";
+import { warmAffectedByScrape } from "./storeRoutes.js";
 
 export const scrapeQueue = new PQueue({ concurrency: 1 });
 
@@ -29,6 +30,9 @@ export function enqueueScrape(source) {
         // scrape (used to happen only on the approval path, so rotator passes
         // never updated them)
         await refreshSourceCategoriesFromDB(id).catch(() => {});
+        // catalogue/stock changed -> drop + re-warm only the stores using this
+        // source (precompute, so the first visitor after a scrape isn't slow)
+        await warmAffectedByScrape(id).catch(() => {});
       }
     }
   });
